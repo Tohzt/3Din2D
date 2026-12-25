@@ -205,7 +205,6 @@ const save = () => { try { localStorage.setItem('3din2d', JSON.stringify(setting
 
 // Phones and tablets: no fixed webcam geometry to calibrate, and far less graphics memory.
 const MOBILE = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 document.documentElement.classList.toggle('mobile', MOBILE);
 
 const $ = id => document.getElementById(id);
@@ -763,6 +762,7 @@ addEventListener('resize', resize);
 // and that neutral direction follows slowly as the grip changes.
 let neutral = null, neutralT = 0;
 function steer(tx, ty, now, k, follow = true) {
+  if (!Number.isFinite(tx + ty)) return;
   if (!neutral) { neutral = { x:tx, y:ty, t0:now }; filters.forEach(f => f.x = null); }
   const dt = Math.min(Math.max((now - neutralT)/1000, 0), .2); neutralT = now;
   const a = follow ? 1 - Math.exp(-dt / (now - neutral.t0 < 700 ? .15 : 20)) : 0;
@@ -809,6 +809,7 @@ class OneEuro {
   constructor(minCutoff, beta) { this.minCutoff=minCutoff; this.beta=beta; this.x=null; this.dx=0; this.t=null; }
   static a(cutoff, dt) { const tau = 1/(2*Math.PI*cutoff); return 1/(1+tau/dt); }
   filter(x, t) {
+    if (!Number.isFinite(x)) return this.x ?? 0;   // one bad reading must not stick
     if (this.x === null) { this.x = x; this.t = t; return x; }
     const dt = Math.max((t - this.t)/1000, 1e-3); this.t = t;
     const dx = (x - this.x)/dt;
@@ -841,6 +842,15 @@ function adaptCalib(aspect) {
   save(); bindUI();
 }
 
+// Some phone graphics chips make the tracker return NaN positions, so phones run it on the processor.
+// Elsewhere it starts on the GPU and moves to the processor if that fails or returns NaN.
+let trackerOn = null, fileset = null;
+async function loadTracker(delegate) {
+  fileset ??= await FilesetResolver.forVisionTasks(MP_WASM);
+  const make = d => FaceLandmarker.createFromOptions(fileset, { baseOptions:{ modelAssetPath:MP_MODEL, delegate:d }, runningMode:'VIDEO', numFaces:1 });
+  try { landmarker = await make(delegate); trackerOn = delegate; }
+  catch (e) { if (delegate === 'CPU') throw e; landmarker = await make('CPU'); trackerOn = 'CPU'; }
+}
 const CAM_LABEL = MOBILE ? 'Use the front camera' : 'Start with webcam';
 $('startCam').textContent = CAM_LABEL;
 async function startWebcam() {
@@ -850,11 +860,7 @@ async function startWebcam() {
     const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:MOBILE ? 640 : 1280}, height:{ideal:MOBILE ? 480 : 720}, facingMode:'user' }, audio:false });
     video.srcObject = stream; await video.play();
     adaptCalib(video.videoWidth / video.videoHeight);
-    const fileset = await FilesetResolver.forVisionTasks(MP_WASM);
-    const opts = d => ({ baseOptions:{ modelAssetPath:MP_MODEL, delegate:d }, runningMode:'VIDEO', numFaces:1 });
-    // iPhones: leave the graphics chip to the scene; the tracker runs fine on the processor there.
-    try { landmarker = await FaceLandmarker.createFromOptions(fileset, opts(IOS ? 'CPU' : 'GPU')); }
-    catch { landmarker = await FaceLandmarker.createFromOptions(fileset, opts('CPU')); }
+    await loadTracker(MOBILE ? 'CPU' : 'GPU');
     mode = 'webcam'; begin();
   } catch (e) {
     console.error(e);
@@ -870,7 +876,11 @@ function trackFace(now) {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (overlay.width !== vw) { overlay.width = vw; overlay.height = vh; }
   octx.clearRect(0,0,vw,vh);
-  const lm = res.faceLandmarks?.[0];
+  let lm = res.faceLandmarks?.[0];
+  if (lm && ![33, 263, 468, 473].every(i => !lm[i] || Number.isFinite(lm[i].x + lm[i].y))) {
+    lm = null;
+    if (trackerOn === 'GPU') { const bad = landmarker; landmarker = null; try { bad.close(); } catch {} loadTracker('CPU').catch(console.error); }
+  }
   faceFound = !!lm;
   if (!lm) return;
 
