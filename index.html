@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3Din2D</title>
 <style>
   :root { --bg:#05070b; --panel:rgba(12,16,24,.82); --text:#e6ebf2; --muted:#8a96a8; --accent:#4fd1c5; --line:rgba(255,255,255,.12); }
@@ -89,6 +89,20 @@
   #lock svg { width:16px; height:16px; }
   #pip video, #pip canvas { display:block; width:100%; transform:scaleX(-1); }
   #pip canvas { position:absolute; inset:0; height:100%; }
+
+  .mobile-only { display:none !important; }
+  html.mobile .mobile-only { display:revert !important; } html.mobile .desktop-only { display:none !important; }
+  html.mobile, html.mobile body { overscroll-behavior:none; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-text-size-adjust:100%; }
+  html.mobile body { position:fixed; inset:0; }
+  html.mobile canvas#view { position:fixed; left:0; top:0; }
+  html.mobile #intro { overflow:auto; touch-action:pan-y; } html.mobile #intro .card { padding:16px 24px; }
+  html.mobile #hud { width:230px; top:max(8px, env(safe-area-inset-top)); left:max(8px, env(safe-area-inset-left)); backdrop-filter:none; max-height:calc(100dvh - 16px); overflow:auto; touch-action:pan-y; }
+  html.mobile #hud .btnrow button { min-height:40px; }
+  html.mobile #pickGrid { position:fixed; inset:max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left)); width:auto; max-height:calc(100dvh - 16px); touch-action:pan-y; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); }
+  html.mobile #pip { width:84px; } html.mobile #lock { display:none !important; }
+  #turn { position:fixed; left:12px; bottom:max(18px, env(safe-area-inset-bottom)); z-index:4; width:max-content; max-width:calc(100vw - 124px); animation:turnout .6s 6s forwards; padding:8px 14px; font-size:13px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:10px; pointer-events:none; }
+  @keyframes turnout { to { opacity:0; } }
+  #lost { position:fixed; inset:0; z-index:30; display:grid; place-content:center; justify-items:center; gap:14px; padding:24px; text-align:center; background:var(--bg); }
 </style>
 <script type="importmap">
 { "imports": {
@@ -103,11 +117,14 @@
 <div id="intro">
   <div class="card">
     <h1>3D<span>in</span>2D</h1>
-    <p>Your webcam tracks your head, and the scene is re-projected from where your eyes actually are. The screen becomes a window you can look <em>into</em>.</p>
-    <p>Tip: it works best with <strong>one eye closed</strong> (that removes the stereo cue that tells your brain the screen is flat), in fullscreen, with your face well lit.</p>
+    <p class="mobile-only">Your phone becomes a window you can look <em>into</em>. Use the front camera to follow your face, or just tilt the phone.</p>
+    <p class="mobile-only">Best held sideways. Camera video stays on your phone.</p>
+    <p class="desktop-only">Your webcam tracks your head, and the scene is re-projected from where your eyes actually are. The screen becomes a window you can look <em>into</em>.</p>
+    <p class="desktop-only">Tip: it works best with <strong>one eye closed</strong> (that removes the stereo cue that tells your brain the screen is flat), in fullscreen, with your face well lit.</p>
     <div class="buttons">
       <button class="primary" id="startCam">Start with webcam</button>
-      <button id="startMouse">Use mouse instead</button>
+      <button id="startMouse" class="desktop-only">Use mouse instead</button>
+      <button id="startTilt" class="mobile-only">Tilt the phone</button>
     </div>
     <div class="err" id="err"></div>
   </div>
@@ -116,33 +133,33 @@
 <div id="hud" class="hidden">
   <div class="row"><span><i class="dot" id="dot"></i><span id="status">Starting…</span></span><b id="fps">–</b></div>
   <div class="row"><span id="headLabel">Head</span><b id="headPos">–</b></div>
-  <div class="row"><span>Calibration</span><b id="calibState">–</b></div>
-  <div class="btnrow"><button id="recenterBtn" title="Sit where you want the centre to be and press this (R)">Recenter</button><button id="calibBtn">Calibrate</button><button id="calibClear">Clear</button></div>
+  <div class="row desktop-only"><span>Calibration</span><b id="calibState">–</b></div>
+  <div class="btnrow"><button id="recenterBtn" title="Sit where you want the centre to be and press this (R)">Recenter</button><button id="calibBtn" class="desktop-only">Calibrate</button><button id="calibClear" class="desktop-only">Clear</button><button id="fullBtn" class="mobile-only">Full screen</button></div>
   <div id="picker">
     <button id="pickBtn" aria-expanded="false" aria-controls="pickGrid" title="Choose a scene (G)"><img id="pickThumb" alt=""><span id="pickName"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
     <div id="pickGrid" class="hidden" role="group" aria-label="Scenes"></div>
   </div>
   <details>
     <summary>Settings</summary>
-    <label>Physical screen width <span id="v_screenWidthCm"></span><input type="range" id="screenWidthCm" min="20" max="160" step="1"></label>
-    <label>Webcam horizontal FOV <span id="v_camFovDeg"></span><input type="range" id="camFovDeg" min="40" max="110" step="1"></label>
-    <label>Webcam position
+    <label class="desktop-only">Physical screen width <span id="v_screenWidthCm"></span><input type="range" id="screenWidthCm" min="20" max="160" step="1"></label>
+    <label class="desktop-only">Webcam horizontal FOV <span id="v_camFovDeg"></span><input type="range" id="camFovDeg" min="40" max="110" step="1"></label>
+    <label class="desktop-only">Webcam position
       <select id="camPos"><option value="top">On top of the screen</option><option value="bottom">Below the screen</option></select>
     </label>
-    <label><span id="camOffsetLabel" style="float:none;color:inherit">Webcam above screen top</span> <span id="v_camOffsetCm"></span><input type="range" id="camOffsetCm" min="-10" max="15" step="0.5"></label>
+    <label class="desktop-only"><span id="camOffsetLabel" style="float:none;color:inherit">Webcam above screen top</span> <span id="v_camOffsetCm"></span><input type="range" id="camOffsetCm" min="-10" max="15" step="0.5"></label>
     <label>Motion gain <span id="v_gain"></span><input type="range" id="gain" min="0.5" max="3" step="0.05"></label>
-    <label title="How much leaning in/out changes the view. 100% is physically exact; lower feels steadier if distance tracking overshoots.">Depth response <span id="v_depthGain"></span><input type="range" id="depthGain" min="0" max="1.5" step="0.05"></label>
+    <label class="desktop-only" title="How much leaning in/out changes the view. 100% is physically exact; lower feels steadier if distance tracking overshoots.">Depth response <span id="v_depthGain"></span><input type="range" id="depthGain" min="0" max="1.5" step="0.05"></label>
     <label>Smoothing <span id="v_smoothing"></span><input type="range" id="smoothing" min="0" max="1" step="0.05"></label>
-    <label class="check"><input type="checkbox" id="stereo"> Side-by-side stereo (for 3D displays)</label>
-    <label class="check"><input type="checkbox" id="swapEyes"> Swap eyes (cross-view)</label>
+    <label class="check desktop-only"><input type="checkbox" id="stereo"> Side-by-side stereo (for 3D displays)</label>
+    <label class="check desktop-only"><input type="checkbox" id="swapEyes"> Swap eyes (cross-view)</label>
     <label class="check" title="Artwork scenes are extended at the sides to fill the screen. This shows only the original picture, in a frame."><input type="checkbox" id="artFit"> Original artwork only (framed)</label>
     <label class="check"><input type="checkbox" id="showCam"> Show webcam preview</label>
-    <label>Units
+    <label class="desktop-only">Units
       <select id="units"><option value="in">Inches</option><option value="cm">Centimetres</option></select>
     </label>
     <button id="reset" style="margin-top:10px;width:100%">Reset settings</button>
   </details>
-  <div class="keys"><kbd>H</kbd> hide UI · <kbd>F</kbd> fullscreen · <kbd>R</kbd> recenter · <kbd>C</kbd> calibrate · <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> or <kbd>G</kbd> scenes · <kbd>S</kbd> stereo</div>
+  <div class="keys desktop-only"><kbd>H</kbd> hide UI · <kbd>F</kbd> fullscreen · <kbd>R</kbd> recenter · <kbd>C</kbd> calibrate · <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> or <kbd>G</kbd> scenes · <kbd>S</kbd> stereo</div>
 </div>
 
 <div id="calib" class="hidden">
@@ -169,6 +186,9 @@
 <div id="pip" class="hidden"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
 <button id="lock" class="hidden" aria-pressed="false"></button>
 
+<div id="turn" class="hidden">Turn your phone sideways to see the whole picture</div>
+<div id="lost" class="hidden"><div>The phone stopped the 3D view, probably because it ran low on graphics memory.<br>Closing other tabs or apps can help.</div><button class="primary" onclick="location.reload()">Reload</button></div>
+
 <script type="module">
 import * as THREE from 'three';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
@@ -182,6 +202,11 @@ const DEFAULTS = { scene:'room', screenWidthCm:53, camFovDeg:70, camPos:'top', c
 let settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('3din2d') || '{}')); } catch {}
 const save = () => { try { localStorage.setItem('3din2d', JSON.stringify(settings)); } catch {} };
+
+// Phones and tablets: no fixed webcam geometry to calibrate, and far less graphics memory.
+const MOBILE = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+document.documentElement.classList.toggle('mobile', MOBILE);
 
 const $ = id => document.getElementById(id);
 // Everything is stored in cm internally; units only change what is shown and typed.
@@ -227,7 +252,8 @@ function bindUI() {
 
 // ---------- renderer ----------
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:!MOBILE });
+canvas.addEventListener('webglcontextlost', () => $('lost').classList.remove('hidden'));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -235,8 +261,11 @@ const camera = new THREE.PerspectiveCamera();
 let scene = new THREE.Scene();
 let animators = [];
 
+const MOBILE_LONG = 53, MOBILE_DIST = 60;
 // Size of the browser window in physical centimetres (the "window" we look through).
 function windowDims() {
+  // On a phone the scene is scaled up as if the long side were a monitor, so every scene keeps its proportions.
+  if (MOBILE) { const k = MOBILE_LONG / Math.max(innerWidth, innerHeight); return { W:innerWidth*k, H:innerHeight*k }; }
   const W = settings.screenWidthCm * innerWidth / screen.width;
   return { W, H: W * innerHeight / innerWidth };
 }
@@ -615,9 +644,12 @@ function buildGallery(W, H) {
 const ART_LAYERS = 8, ART_DEPTH = 0.9;   // depth of the farthest point, relative to the original picture's width
 const artCache = {};
 function artTextures(name) {
+  if (MOBILE) for (const k in artCache) if (k !== name) {   // keep only one picture in graphics memory
+    artCache[k].forEach(t => { t.color.dispose(); t.data.dispose(); }); delete artCache[k];
+  }
   return artCache[name] ??= Array.from({ length:ART_LAYERS }, (_, j) => {
     const load = (file, mip) => {
-      const t = new THREE.TextureLoader().load(`scenes/${name}/${file}`);
+      const t = new THREE.TextureLoader().load(`scenes/${name}/${MOBILE ? 'm/' : ''}${file}`);
       t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;   // mirrored edges, fading to shadow, fill in what you see past the picture
       if (mip) t.anisotropy = 8; else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
       return t;
@@ -655,7 +687,7 @@ function buildArt(name, aspect, core) {
     const h = fit ? Math.min(H - 2*m, (W - 2*m)/core) : Math.max(H, W/aspect), w = h*aspect, fw = h*core;
     const offY = fit ? 0 : (H - h)/2;
     const eye = settings.center?.z ?? settings.calib?.dist ?? 60;
-    const padX = 1.5, padY = 1.9, geo = new THREE.PlaneGeometry(1, 1, 560, 320), uv = geo.attributes.uv;
+    const padX = 1.5, padY = 1.9, geo = new THREE.PlaneGeometry(1, 1, ...(MOBILE ? [240, 136] : [560, 320])), uv = geo.attributes.uv;
     for (let i=0;i<uv.count;i++) uv.setXY(i, (uv.getX(i)-.5)*padX + .5, (uv.getY(i)-.5)*padY + .5);
     artTextures(name).forEach((t, j) => {
       const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
@@ -691,7 +723,9 @@ function rebuild() {
   const { W, H } = windowDims();
   scene = builders[settings.scene](W, H);
 }
-function setScene(name) { settings.scene = name; save(); rebuild(); updatePicker(); }
+function setScene(name) { settings.scene = name; save(); rebuild(); updatePicker(); updateTurn(); }
+// Upright, the wide artworks only fit partly.
+function updateTurn() { $('turn').classList.toggle('hidden', !(MOBILE && mode && innerHeight > innerWidth && ['museum','throne','sovereign'].includes(settings.scene))); }
 
 // ---------- scene picker ----------
 const SCENE_NAMES = { room:'Target room', space:'Deep space', tunnel:'Tunnel', aquarium:'Aquarium', diorama:'Paper diorama', popout:'Pop-out', gallery:'Gallery', museum:'Space museum', throne:'Alien throne', sovereign:'Code Excalibur' };
@@ -717,8 +751,58 @@ $('pickBtn').onclick = () => togglePicker();
 addEventListener('pointerdown', e => { if (pickerOpen() && !$('picker').contains(e.target)) togglePicker(false); });
 updatePicker();
 
-function resize() { renderer.setSize(innerWidth, innerHeight, false); rebuild(); }
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, MOBILE);   // phones: 100vh includes the hidden address bar, so size in pixels
+  rebuild(); if (MOBILE) { neutral = null; updateTurn(); }
+}
 addEventListener('resize', resize);
+
+// ---------- phone: viewing direction ----------
+// A phone moves as much as the head does, so only the direction from the screen to the face matters.
+// (tx, ty) is that direction as a slope in screen axes. Whatever is held steady becomes "straight on",
+// and that neutral direction follows slowly as the grip changes.
+let neutral = null, neutralT = 0;
+function steer(tx, ty, now, k, follow = true) {
+  if (!neutral) { neutral = { x:tx, y:ty, t0:now }; filters.forEach(f => f.x = null); }
+  const dt = Math.min(Math.max((now - neutralT)/1000, 0), .2); neutralT = now;
+  const a = follow ? 1 - Math.exp(-dt / (now - neutral.t0 < 700 ? .15 : 20)) : 0;
+  neutral.x += (tx - neutral.x)*a; neutral.y += (ty - neutral.y)*a;
+  const { W, H } = windowDims(), soft = (v, m) => m*Math.tanh(v/m), g = k * settings.gain * MOBILE_DIST;
+  head.set(filters[0].filter(soft((tx - neutral.x)*g, Math.min(W*.6, 24)), now),
+           filters[1].filter(soft((ty - neutral.y)*g, Math.min(H*.45, 14)), now), MOBILE_DIST);
+}
+let tilt = null, wake = null;
+const qNow = new THREE.Quaternion(), eul = new THREE.Euler(), vEye = new THREE.Vector3();
+function onTilt(e) {
+  if (e.beta === null || e.gamma === null) return;
+  const r = Math.PI/180;
+  tilt = { q:new THREE.Quaternion().setFromEuler(eul.set(e.beta*r, e.gamma*r, (e.alpha || 0)*r, 'ZXY')), ref:tilt?.ref };
+}
+function trackTilt(now) {
+  if (!tilt) return;
+  // Take the current pose as straight on until the phone has settled (it may still be turning), then follow slowly.
+  if (!neutral || !tilt.ref || now - neutral.t0 < 900) tilt.ref = tilt.q.clone();
+  else tilt.ref.slerp(tilt.q, 1 - Math.exp(-Math.min(now - neutralT, 200)/20000));
+  // The face stays put in the room: express its starting direction in the phone's current axes, then in screen axes.
+  vEye.set(0, 0, 1).applyQuaternion(tilt.ref).applyQuaternion(qNow.copy(tilt.q).invert());
+  const a = (screen.orientation?.angle ?? window.orientation ?? 0)*Math.PI/180, z = Math.max(vEye.z, .3);
+  steer((vEye.x*Math.cos(a) - vEye.y*Math.sin(a))/z, (vEye.x*Math.sin(a) + vEye.y*Math.cos(a))/z, now, 1, false);
+  faceFound = true;
+}
+async function startTilt() {
+  $('err').textContent = '';
+  try {
+    if (typeof DeviceOrientationEvent === 'undefined') throw new Error('this browser has no motion sensor access');
+    if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('motion access was not allowed');
+    addEventListener('deviceorientation', onTilt);
+    for (let i = 0; i < 20 && !tilt; i++) await new Promise(r => setTimeout(r, 100));
+    if (!tilt) { removeEventListener('deviceorientation', onTilt); throw new Error('no motion sensor data'); }
+    mode = 'tilt'; begin();
+  } catch (e) { $('err').textContent = `Tilt is not available: ${e.message || e}. Try the camera instead.`; }
+}
+// Nobody touches the screen while looking around, so stop the phone from dimming.
+async function keepAwake() { try { if (MOBILE && mode && document.visibilityState === 'visible') wake = await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { keepAwake(); if (MOBILE && mode === 'webcam' && !document.hidden) video.play().catch(()=>{}); });
 
 // ---------- head tracking ----------
 class OneEuro {
@@ -757,22 +841,25 @@ function adaptCalib(aspect) {
   save(); bindUI();
 }
 
+const CAM_LABEL = MOBILE ? 'Use the front camera' : 'Start with webcam';
+$('startCam').textContent = CAM_LABEL;
 async function startWebcam() {
   $('err').textContent = '';
   $('startCam').disabled = true; $('startCam').textContent = 'Loading face tracker…';
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:1280}, height:{ideal:720}, facingMode:'user' }, audio:false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:MOBILE ? 640 : 1280}, height:{ideal:MOBILE ? 480 : 720}, facingMode:'user' }, audio:false });
     video.srcObject = stream; await video.play();
     adaptCalib(video.videoWidth / video.videoHeight);
     const fileset = await FilesetResolver.forVisionTasks(MP_WASM);
     const opts = d => ({ baseOptions:{ modelAssetPath:MP_MODEL, delegate:d }, runningMode:'VIDEO', numFaces:1 });
-    try { landmarker = await FaceLandmarker.createFromOptions(fileset, opts('GPU')); }
+    // iPhones: leave the graphics chip to the scene; the tracker runs fine on the processor there.
+    try { landmarker = await FaceLandmarker.createFromOptions(fileset, opts(IOS ? 'CPU' : 'GPU')); }
     catch { landmarker = await FaceLandmarker.createFromOptions(fileset, opts('CPU')); }
     mode = 'webcam'; begin();
   } catch (e) {
     console.error(e);
-    $('err').textContent = 'Could not start webcam: ' + (e.message || e.name || e) + '. Try the mouse mode, or serve the page from localhost.';
-    $('startCam').disabled = false; $('startCam').textContent = 'Start with webcam';
+    $('err').textContent = 'Could not start the camera: ' + (e.message || e.name || e) + (MOBILE ? '. Allow camera access, open the page in Safari or Chrome itself, or tilt the phone instead.' : '. Try the mouse mode, or serve the page from localhost.');
+    $('startCam').disabled = false; $('startCam').textContent = CAM_LABEL;
   }
 }
 
@@ -794,14 +881,20 @@ function trackFace(now) {
   // Resolution-independent measurement: eye midpoint offset in units of eye spacing,
   // and eye spacing as a fraction of frame width (shrinks as you move back).
   raw = { u: ((ax+bx)/2 - vw/2) / ipdPx, v: ((ay+by)/2 - vh/2) / ipdPx, ipdN: ipdPx / vw };
+  if (MOBILE) {
+    const f = Math.max(vw, vh)/2 / Math.tan(35*Math.PI/180);   // typical front camera: about 70° along its long side
+    steer(-((ax+bx)/2 - vw/2)/f, -((ay+by)/2 - vh/2)/f, now, 1.6);
+  }
   if (cal.capturing) cal.samples.push(raw);
   recent.push(raw); if (recent.length > 15) recent.shift();
+  if (!MOBILE) {
   const p = headFromRaw(raw), g = settings.gain, c0 = settings.center || { x:0, y:0 };
   p.x -= c0.x; p.y -= c0.y;
   // Soften distance changes around a reference distance (recentered, calibrated, or 60 cm).
   const zRef = settings.center?.z ?? settings.calib?.dist ?? 60;
   p.z = zRef + (p.z - zRef) * settings.depthGain;
   head.set(filters[0].filter(p.x*g, now), filters[1].filter(p.y*g, now), filters[2].filter(p.z, now));
+  }
 
   octx.fillStyle = '#4fd1c5';
   for (const p of [a,b]) { octx.beginPath(); octx.arc(p.x*vw, p.y*vh, 4, 0, 7); octx.fill(); }
@@ -836,6 +929,7 @@ const CAL_STEPS = [
 const cal = { open:false, step:0, results:[], capturing:false, samples:[], fit:null };
 
 function openCalib() {
+  if (MOBILE) return;
   if (mode !== 'webcam') { alert('Calibration needs the webcam. Reload and choose "Start with webcam".'); return; }
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
   Object.assign(cal, { open:true, step:0, results:[], capturing:false, fit:null });
@@ -961,6 +1055,7 @@ function cancelCalib() { if (cal.fit) settings.calib = cal.prev; closeCalib(); }
 const recent = [];
 let flash = null;
 function recenter() {
+  if (MOBILE) { neutral = null; flash = { text:'Recentered', until:performance.now() + 1500 }; return; }
   if (mode !== 'webcam' || recent.length < 5) { flash = { text:'Recenter needs a tracked face', until:performance.now() + 2000 }; return; }
   const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
   const pts = recent.map(headFromRaw);
@@ -969,6 +1064,9 @@ function recenter() {
   flash = { text:'Recentered', until:performance.now() + 1500 };
 }
 $('recenterBtn').onclick = recenter;
+const fullEl = document.documentElement, goFull = fullEl.requestFullscreen || fullEl.webkitRequestFullscreen;
+if (!goFull) $('fullBtn').remove();   // iPhone Safari has no page fullscreen
+$('fullBtn')?.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : goFull.call(fullEl)?.catch?.(() => {}));
 $('calibBtn').onclick = openCalib;
 $('calibClear').onclick = () => { settings.calib = null; save(); bindUI(); };
 $('calibGo').onclick = () => cal.fit ? saveCalib() : capture();
@@ -979,6 +1077,7 @@ $('calibCancel').onclick = cancelCalib;
 // Mouse fallback: pointer position steers the virtual eye.
 let mouse = { x:0, y:0 };
 addEventListener('pointermove', e => { mouse.x = e.clientX/innerWidth - .5; mouse.y = e.clientY/innerHeight - .5; wakeUI(); });
+addEventListener('pointerdown', () => { if (MOBILE && mode) wakeUI(); });
 addEventListener('wheel', e => { if (mode==='mouse') mouseZ = Math.min(200, Math.max(20, mouseZ + e.deltaY*.05)); }, { passive:true });
 let mouseZ = 60;
 function trackMouse(now) {
@@ -1046,8 +1145,9 @@ addEventListener('keydown', e => {
 function begin() {
   $('intro').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  updatePip(); wakeUI();
+  updatePip(); wakeUI(); updateTurn(); keepAwake();
 }
+$('startTilt').onclick = startTilt;
 $('startCam').onclick = startWebcam;
 $('startMouse').onclick = () => { mode = 'mouse'; begin(); };
 
@@ -1056,13 +1156,13 @@ const clock = new THREE.Clock(), eyeTmp = new THREE.Vector3();
 let frames = 0, fpsT = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  if (mode === 'webcam') trackFace(now); else if (mode === 'mouse') trackMouse(now);
+  if (mode === 'webcam') trackFace(now); else if (mode === 'mouse') trackMouse(now); else if (mode === 'tilt') trackTilt(now);
   const t = clock.getElapsedTime();
   for (const a of animators) a(t);
 
   const { W, H } = windowDims();
   const cw = canvas.width, ch = canvas.height;
-  if (settings.stereo) {
+  if (settings.stereo && !MOBILE) {
     // Half side-by-side: each eye squeezed into half the width; the 3D display stretches it back.
     renderer.setScissorTest(true);
     for (const side of [-1, 1]) {
@@ -1088,6 +1188,7 @@ function frame(now) {
     $('headPos').textContent = [head.x, head.y, head.z].map((v,i) => 'xyz'[i] + ' ' + (v/unitK()).toFixed(1)).join('  ');
     const dot = $('dot');
     if (mode === 'mouse') { $('status').textContent = 'Mouse mode (scroll = distance)'; dot.className = 'dot on'; }
+    else if (mode === 'tilt' && !(flash && now < flash.until)) { $('status').textContent = 'Tilt mode'; dot.className = 'dot on'; }
     else if (flash && now < flash.until) { $('status').textContent = flash.text; dot.className = 'dot on'; }
     else { $('status').textContent = faceFound ? 'Tracking face' : 'Looking for face…'; dot.className = 'dot ' + (faceFound ? 'on' : 'off'); }
   }
