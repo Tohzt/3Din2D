@@ -1,0 +1,1101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3Din2D</title>
+<style>
+  :root { --bg:#05070b; --panel:rgba(12,16,24,.82); --text:#e6ebf2; --muted:#8a96a8; --accent:#4fd1c5; --line:rgba(255,255,255,.12); }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; overflow:hidden; }
+  canvas#view { display:block; width:100vw; height:100vh; }
+  .hidden { display:none !important; }
+
+  #intro { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(ellipse at center, #0d1420 0%, #05070b 70%); z-index:10; }
+  #intro .card { max-width:520px; padding:32px; text-align:center; }
+  #intro h1 { font-size:44px; margin:0 0 8px; letter-spacing:-1px; }
+  #intro h1 span { color:var(--accent); }
+  #intro p { color:var(--muted); margin:0 0 12px; }
+  #intro .buttons { display:flex; gap:12px; justify-content:center; margin-top:24px; flex-wrap:wrap; }
+  button { font:inherit; color:var(--text); background:#1a2332; border:1px solid var(--line); border-radius:8px; padding:10px 18px; cursor:pointer; }
+  button:hover { background:#223047; }
+  button.primary { background:var(--accent); color:#04201d; border-color:transparent; font-weight:600; }
+  button.primary:hover { filter:brightness(1.1); }
+  #intro .err { color:#ff8a8a; margin-top:16px; min-height:1.4em; }
+
+  #hud { position:fixed; top:12px; left:12px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; width:280px; backdrop-filter:blur(6px); transition:opacity .4s; z-index:5; }
+  #hud.faded { opacity:0; pointer-events:none; }
+  #hud .row { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:12px; }
+  #hud .row b { color:var(--text); font-weight:500; font-variant-numeric:tabular-nums; }
+  #hud .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#666; margin-right:6px; vertical-align:middle; }
+  #hud .dot.on { background:#3ddc84; } #hud .dot.off { background:#ff6b6b; }
+  #hud details { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+  #hud summary { cursor:pointer; color:var(--text); font-size:13px; }
+  #hud label { display:block; margin-top:8px; font-size:12px; color:var(--muted); }
+  #hud label span { float:right; color:var(--text); font-variant-numeric:tabular-nums; }
+  #hud input[type=range] { width:100%; accent-color:var(--accent); }
+  #hud select { width:100%; margin-top:4px; background:#111823; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px; }
+  #hud .check { display:flex; align-items:center; gap:6px; }
+  #hud .check input { accent-color:var(--accent); }
+  #hud .keys { margin-top:8px; font-size:11px; color:var(--muted); }
+  #hud kbd { background:#1a2332; border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:11px; }
+
+  #picker { position:relative; margin-top:8px; }
+  #pickBtn { width:100%; display:flex; align-items:center; gap:10px; padding:5px 10px 5px 5px; text-align:left; background:#111823; }
+  #pickBtn:hover { background:#1a2332; }
+  #pickBtn img { width:56px; aspect-ratio:16/9; object-fit:cover; border-radius:5px; }
+  #pickName { flex:1; min-width:0; font-size:13px; }
+  #pickBtn svg { width:14px; height:14px; color:var(--muted); transition:transform .2s; }
+  #pickBtn[aria-expanded=true] svg { transform:rotate(180deg); }
+  #pickGrid { position:absolute; top:calc(100% + 6px); left:0; z-index:6; width:min(560px, calc(100vw - 50px)); max-height:calc(100vh - 190px); overflow:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; padding:10px; background:#0c1018; border:1px solid var(--line); border-radius:10px; box-shadow:0 16px 40px rgba(0,0,0,.6); }
+  #pickGrid button { padding:0 0 7px; overflow:hidden; text-align:left; font-size:12px; line-height:1.3; background:#111823; }
+  #pickGrid button:hover { background:#1a2332; }
+  #pickGrid button[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  #pickGrid img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; margin-bottom:6px; }
+  #pickGrid span { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:0 8px; }
+  #pickBtn:focus-visible, #pickGrid button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+  #hud .btnrow { display:flex; gap:6px; margin-top:8px; }
+  #hud .btnrow button { flex:1; padding:6px 10px; }
+  #hud input:disabled { opacity:.35; }
+
+  #calib { position:fixed; inset:0; z-index:15; background:rgba(3,5,9,.88); }
+  #calib.preview { background:transparent; }
+  #calibDot { position:absolute; width:28px; height:28px; margin:-14px 0 0 -14px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 6px rgba(79,209,197,.25), 0 0 24px rgba(79,209,197,.8); animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform:scale(.7); } }
+  #calibEdge { position:absolute; background:var(--accent); box-shadow:0 0 18px var(--accent); }
+  #calibCard { position:absolute; left:50%; width:min(460px, calc(100vw - 32px)); transform:translate(-50%,-50%); top:50%; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; }
+  #calibCard.low { top:auto; bottom:6vh; transform:translateX(-50%); }
+  #calibCard .step { color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  #calibCard h2 { margin:4px 0 8px; font-size:22px; }
+  #calibCard p { margin:0 0 10px; color:#c4ccd8; }
+  #calibCard label { display:block; margin:8px 0; color:var(--muted); }
+  #calibCard input[type=number] { width:72px; font:inherit; background:#111823; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 6px; margin:0 4px; }
+  #calibCard .face { font-size:12px; color:var(--muted); margin:6px 0; }
+  #calibCard .face.ok { color:#3ddc84; } #calibCard .face.bad { color:#ff8a8a; }
+  #calibCard .bar { height:4px; background:#1a2332; border-radius:2px; overflow:hidden; margin:8px 0; }
+  #calibCard .bar i { display:block; height:100%; width:0; background:var(--accent); }
+  #calibCard .err { color:#ff8a8a; min-height:1.2em; font-size:13px; }
+  #calibCard .buttons { display:flex; gap:8px; justify-content:flex-end; margin-top:10px; flex-wrap:wrap; }
+  #calibCard table { width:100%; font-size:13px; border-collapse:collapse; margin:6px 0; }
+  #calibCard td { padding:2px 0; color:var(--muted); } #calibCard td:last-child { text-align:right; color:var(--text); font-variant-numeric:tabular-nums; }
+
+  #pip { position:fixed; right:12px; bottom:12px; width:200px; border-radius:10px; overflow:hidden; border:1px solid var(--line); z-index:20; transition:opacity .4s; }
+  #pip.faded { opacity:0; }
+  #lock { position:fixed; right:12px; bottom:12px; width:32px; height:32px; padding:0; border-radius:50%; display:grid; place-items:center; z-index:21; background:var(--panel); border:1px solid var(--line); backdrop-filter:blur(6px); transition:bottom .3s, right .3s, opacity .4s, background .2s; }
+  #lock.onpip { right:18px; }
+  #lock.on { background:var(--accent); color:#04201d; border-color:transparent; }
+  #lock.dim { opacity:.4; } #lock.dim:hover { opacity:1; }
+  #lock svg { width:16px; height:16px; }
+  #pip video, #pip canvas { display:block; width:100%; transform:scaleX(-1); }
+  #pip canvas { position:absolute; inset:0; height:100%; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="intro">
+  <div class="card">
+    <h1>3D<span>in</span>2D</h1>
+    <p>Your webcam tracks your head, and the scene is re-projected from where your eyes actually are. The screen becomes a window you can look <em>into</em>.</p>
+    <p>Tip: it works best with <strong>one eye closed</strong> (that removes the stereo cue that tells your brain the screen is flat), in fullscreen, with your face well lit.</p>
+    <div class="buttons">
+      <button class="primary" id="startCam">Start with webcam</button>
+      <button id="startMouse">Use mouse instead</button>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="row"><span><i class="dot" id="dot"></i><span id="status">Starting…</span></span><b id="fps">–</b></div>
+  <div class="row"><span id="headLabel">Head</span><b id="headPos">–</b></div>
+  <div class="row"><span>Calibration</span><b id="calibState">–</b></div>
+  <div class="btnrow"><button id="recenterBtn" title="Sit where you want the centre to be and press this (R)">Recenter</button><button id="calibBtn">Calibrate</button><button id="calibClear">Clear</button></div>
+  <div id="picker">
+    <button id="pickBtn" aria-expanded="false" aria-controls="pickGrid" title="Choose a scene (G)"><img id="pickThumb" alt=""><span id="pickName"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div id="pickGrid" class="hidden" role="group" aria-label="Scenes"></div>
+  </div>
+  <details>
+    <summary>Settings</summary>
+    <label>Physical screen width <span id="v_screenWidthCm"></span><input type="range" id="screenWidthCm" min="20" max="160" step="1"></label>
+    <label>Webcam horizontal FOV <span id="v_camFovDeg"></span><input type="range" id="camFovDeg" min="40" max="110" step="1"></label>
+    <label>Webcam position
+      <select id="camPos"><option value="top">On top of the screen</option><option value="bottom">Below the screen</option></select>
+    </label>
+    <label><span id="camOffsetLabel" style="float:none;color:inherit">Webcam above screen top</span> <span id="v_camOffsetCm"></span><input type="range" id="camOffsetCm" min="-10" max="15" step="0.5"></label>
+    <label>Motion gain <span id="v_gain"></span><input type="range" id="gain" min="0.5" max="3" step="0.05"></label>
+    <label title="How much leaning in/out changes the view. 100% is physically exact; lower feels steadier if distance tracking overshoots.">Depth response <span id="v_depthGain"></span><input type="range" id="depthGain" min="0" max="1.5" step="0.05"></label>
+    <label>Smoothing <span id="v_smoothing"></span><input type="range" id="smoothing" min="0" max="1" step="0.05"></label>
+    <label class="check"><input type="checkbox" id="stereo"> Side-by-side stereo (for 3D displays)</label>
+    <label class="check"><input type="checkbox" id="swapEyes"> Swap eyes (cross-view)</label>
+    <label class="check" title="Artwork scenes are extended at the sides to fill the screen. This shows only the original picture, in a frame."><input type="checkbox" id="artFit"> Original artwork only (framed)</label>
+    <label class="check"><input type="checkbox" id="showCam"> Show webcam preview</label>
+    <label>Units
+      <select id="units"><option value="in">Inches</option><option value="cm">Centimetres</option></select>
+    </label>
+    <button id="reset" style="margin-top:10px;width:100%">Reset settings</button>
+  </details>
+  <div class="keys"><kbd>H</kbd> hide UI · <kbd>F</kbd> fullscreen · <kbd>R</kbd> recenter · <kbd>C</kbd> calibrate · <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> or <kbd>G</kbd> scenes · <kbd>S</kbd> stereo</div>
+</div>
+
+<div id="calib" class="hidden">
+  <div id="calibEdge"></div>
+  <div id="calibDot"></div>
+  <div id="calibCard">
+    <div class="step" id="calibStep"></div>
+    <h2 id="calibTitle"></h2>
+    <p id="calibText"></p>
+    <div id="calibBody"></div>
+    <label id="calibDistWrap">Distance from your eyes to the screen <input type="number" id="calibDist" step="1"><span id="calibDistUnit"></span></label>
+    <div class="face" id="calibFace"></div>
+    <div class="bar"><i id="calibProg"></i></div>
+    <div class="err" id="calibErr"></div>
+    <div class="buttons">
+      <button id="calibCancel">Cancel</button>
+      <button id="calibBack">Back</button>
+      <button id="calibSkip">Skip</button>
+      <button class="primary" id="calibGo">Capture (Space)</button>
+    </div>
+  </div>
+</div>
+
+<div id="pip" class="hidden"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+<button id="lock" class="hidden" aria-pressed="false"></button>
+
+<script type="module">
+import * as THREE from 'three';
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+
+const MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const IPD_CM = 6.3; // average adult interpupillary distance
+
+// ---------- settings ----------
+const DEFAULTS = { scene:'room', screenWidthCm:53, camFovDeg:70, camPos:'top', camOffsetCm:1, gain:1, depthGain:0.5, smoothing:0.5, stereo:false, swapEyes:false, artFit:false, showCam:true, pinCam:false, units:'in', calib:null, center:null };
+let settings = { ...DEFAULTS };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('3din2d') || '{}')); } catch {}
+const save = () => { try { localStorage.setItem('3din2d', JSON.stringify(settings)); } catch {} };
+
+const $ = id => document.getElementById(id);
+// Everything is stored in cm internally; units only change what is shown and typed.
+const inches = () => settings.units === 'in';
+const unitK = () => inches() ? 2.54 : 1;
+const unitName = () => inches() ? 'in' : 'cm';
+const len = (cm, dp=1) => `${(cm/unitK()).toFixed(dp)} ${unitName()}`;
+// Slider ranges per unit for the two length settings: [min, max, step].
+const LEN_RANGE = { screenWidthCm:{ cm:[20,160,1], in:[8,63,0.5] }, camOffsetCm:{ cm:[-10,15,0.5], in:[-4,6,0.25] } };
+const fmt = { screenWidthCm:v=>len(v, inches()?1:0), camFovDeg:v=>`${v}°`, camOffsetCm:v=>len(v), gain:v=>`${(+v).toFixed(2)}×`, smoothing:v=>`${Math.round(v*100)}%`, depthGain:v=>`${Math.round(v*100)}%` };
+function bindUI() {
+  for (const k of Object.keys(fmt)) {
+    const el = $(k), lr = LEN_RANGE[k], kk = lr ? unitK() : 1;
+    if (lr) [el.min, el.max, el.step] = lr[unitName()];
+    el.value = settings[k] / kk; $('v_'+k).textContent = fmt[k](settings[k]);
+    el.oninput = () => { settings[k] = +el.value * kk; $('v_'+k).textContent = fmt[k](settings[k]); save(); if (k==='screenWidthCm') rebuild(); updateFilters(); };
+  }
+  for (const k of ['stereo','swapEyes','showCam','artFit']) {
+    const el = $(k); el.checked = settings[k];
+    el.onchange = () => { settings[k] = el.checked; save(); if (k==='artFit') rebuild(); updatePip(); wakeUI(); };
+  }
+  $('units').value = settings.units;
+  $('units').onchange = () => { settings.units = $('units').value; save(); bindUI(); };
+  $('headLabel').textContent = `Head (${unitName()})`;
+  $('reset').onclick = () => { settings = { ...DEFAULTS, scene:settings.scene, calib:settings.calib, center:null }; save(); bindUI(); rebuild(); updatePip(); updateFilters(); };
+  // A calibration replaces the webcam FOV / offset guesses.
+  const c = settings.calib;
+  $('camPos').value = settings.camPos;
+  $('camPos').onchange = () => {
+    settings.camPos = $('camPos').value;
+    // With a calibration, mirror the measured camera height to the other edge. The camera's
+    // FOV, your eye spacing and its left/right position still hold; recalibrate for best accuracy.
+    const cc = settings.calib;
+    if (cc && Math.sign(cc.by) !== (settings.camPos === 'top' ? 1 : -1)) cc.by = -cc.by;
+    save(); bindUI();
+  };
+  $('camOffsetLabel').textContent = settings.camPos === 'top' ? 'Webcam above screen top' : 'Webcam below screen bottom';
+  $('camFovDeg').disabled = $('camOffsetCm').disabled = !!c;
+  $('camPos').title = c ? 'Switching this mirrors your calibration to the other edge. Recalibrate for best accuracy.' : '';
+  $('calibState').textContent = c ? `on · eyes ${len(c.ipd)} apart` : 'none (using estimates)';
+  $('calibClear').disabled = !c;
+}
+
+// ---------- renderer ----------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const camera = new THREE.PerspectiveCamera();
+let scene = new THREE.Scene();
+let animators = [];
+
+// Size of the browser window in physical centimetres (the "window" we look through).
+function windowDims() {
+  const W = settings.screenWidthCm * innerWidth / screen.width;
+  return { W, H: W * innerHeight / innerWidth };
+}
+
+// Off-axis (asymmetric frustum) projection: the screen rectangle is fixed at z=0,
+// the eye is at `eye`, and the frustum passes exactly through the screen edges.
+function setOffAxis(eye, W, H) {
+  const near = 0.5, far = 5000, ez = Math.max(eye.z, 5);
+  const k = near / ez;
+  camera.position.set(eye.x, eye.y, ez);
+  camera.quaternion.identity();
+  camera.updateMatrixWorld();
+  camera.projectionMatrix.makePerspective((-W/2 - eye.x)*k, (W/2 - eye.x)*k, (H/2 - eye.y)*k, (-H/2 - eye.y)*k, near, far);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
+
+// ---------- scenes ----------
+function gridLines(w, h, step, color, opacity=1) {
+  const pts = [];
+  const nx = Math.max(1, Math.round(w/step)), ny = Math.max(1, Math.round(h/step));
+  for (let i=0;i<=nx;i++){ const x=-w/2+w*i/nx; pts.push(x,-h/2,0, x,h/2,0); }
+  for (let j=0;j<=ny;j++){ const y=-h/2+h*j/ny; pts.push(-w/2,y,0, w/2,y,0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent:opacity<1, opacity }));
+}
+
+function wall(w, h, step, gridColor) {
+  const grp = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshStandardMaterial({ color:0x0b0f16, roughness:1 }));
+  m.receiveShadow = true; grp.add(m);
+  const g = gridLines(w, h, step, gridColor); g.position.z = 0.02; grp.add(g);
+  return grp;
+}
+
+function seeded(seed) { return () => (seed = (seed*16807) % 2147483647) / 2147483647; }
+
+function buildRoom(W, H) {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x000000);
+  const D = Math.max(W, H) * 1.2, step = W/12, gc = 0x2c8c84;
+  const back = wall(W, H, step, gc); back.position.z = -D; s.add(back);
+  const floor = wall(W, D, step, gc); floor.rotation.x = -Math.PI/2; floor.position.set(0,-H/2,-D/2); s.add(floor);
+  const ceil  = wall(W, D, step, gc); ceil.rotation.x = Math.PI/2; ceil.position.set(0,H/2,-D/2); s.add(ceil);
+  const left  = wall(D, H, step, gc); left.rotation.y = Math.PI/2; left.position.set(-W/2,0,-D/2); s.add(left);
+  const right = wall(D, H, step, gc); right.rotation.y = -Math.PI/2; right.position.set(W/2,0,-D/2); s.add(right);
+
+  s.add(new THREE.HemisphereLight(0x8fb8ff, 0x101018, 0.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(W*0.25, H*0.6, 60); sun.target.position.set(0,0,-D); s.add(sun, sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048,2048);
+  const sc = sun.shadow.camera, R = Math.max(W,H,D);
+  sc.left=-R; sc.right=R; sc.top=R; sc.bottom=-R; sc.near=1; sc.far=R*4;
+
+  const rnd = seeded(7);
+  const colors = [0xff5d73,0xffc145,0x4fd1c5,0x7aa2ff,0xb17aff,0x5be37d,0xff8a3d];
+  const r = W*0.028;
+  const stickMat = new THREE.MeshStandardMaterial({ color:0xdddddd, roughness:.5 });
+  const spots = [];
+  for (let i=0;i<10;i++) spots.push({ x:(rnd()-.5)*W*.75, y:(rnd()-.5)*H*.7, z:-D*(0.15+rnd()*0.8) });
+  // a few that float out in front of the glass
+  spots.push({ x:-W*.08, y:H*.05, z:W*.12 }, { x:W*.1, y:-H*.08, z:W*.06 }, { x:0, y:H*.18, z:W*.02 });
+  spots.forEach((p,i) => {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 16), new THREE.MeshStandardMaterial({ color:colors[i%colors.length], roughness:.35, metalness:.1 }));
+    ball.castShadow = true; g.add(ball);
+    const len = p.z + D;
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(r*.08, r*.08, len, 8), stickMat);
+    stick.rotation.x = Math.PI/2; stick.position.z = -len/2; stick.castShadow = true; g.add(stick);
+    // ring target on the back wall
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r*1.2, r*1.5, 32), new THREE.MeshBasicMaterial({ color:colors[i%colors.length] }));
+    ring.position.z = -len + 0.05; g.add(ring);
+    g.position.set(p.x, p.y, p.z); s.add(g);
+    const ph = rnd()*6.28;
+    animators.push(t => { g.position.y = p.y + Math.sin(t*0.8+ph) * r*0.4; });
+  });
+  return s;
+}
+
+function buildSpace(W, H) {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x02030a);
+  s.fog = new THREE.Fog(0x02030a, 300, 1500);
+  const rnd = seeded(42), N = 6000, pos = new Float32Array(N*3), col = new Float32Array(N*3);
+  for (let i=0;i<N;i++) {
+    const z = -rnd()*1500;
+    const spread = (Math.abs(z)+80) * 0.9;
+    pos[i*3]=(rnd()-.5)*spread*2; pos[i*3+1]=(rnd()-.5)*spread*2; pos[i*3+2]=z;
+    const c = new THREE.Color().setHSL(0.55+rnd()*0.15, 0.6, 0.6+rnd()*0.4);
+    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('color', new THREE.BufferAttribute(col,3));
+  s.add(new THREE.Points(g, new THREE.PointsMaterial({ size:1.2, vertexColors:true, sizeAttenuation:true })));
+
+  s.add(new THREE.AmbientLight(0x404060, 1));
+  const l = new THREE.PointLight(0xffffff, 3, 0, 0); l.position.set(W*.3, H*.4, 60); s.add(l);
+  const l2 = new THREE.PointLight(0x4fd1c5, 2, 0, 0); l2.position.set(-W, -H, -80); s.add(l2);
+
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(W*.35, 64, 32), new THREE.MeshStandardMaterial({ color:0x3a5fcd, roughness:.8 }));
+  planet.position.set(W*.35, -H*.15, -W*2.2); s.add(planet);
+  const rings = new THREE.Mesh(new THREE.RingGeometry(W*.45, W*.7, 96), new THREE.MeshStandardMaterial({ color:0xc9b38a, side:THREE.DoubleSide, transparent:true, opacity:.6 }));
+  rings.rotation.x = 1.2; planet.add(rings);
+
+  const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(W*.07, W*.022, 160, 20), new THREE.MeshStandardMaterial({ color:0xff5d73, metalness:.6, roughness:.25 }));
+  knot.position.set(-W*.22, H*.1, -W*.6); s.add(knot);
+  const ico = new THREE.Mesh(new THREE.IcosahedronGeometry(W*.05, 0), new THREE.MeshStandardMaterial({ color:0xffc145, flatShading:true }));
+  ico.position.set(W*.05, -H*.02, W*.08); s.add(ico);
+  const wire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(W*.075, 1)), new THREE.LineBasicMaterial({ color:0x4fd1c5 }));
+  ico.add(wire);
+  animators.push(t => { knot.rotation.x = t*.3; knot.rotation.y = t*.2; ico.rotation.y = t*.5; ico.rotation.x = t*.3; planet.rotation.y = t*.05; });
+  return s;
+}
+
+function buildTunnel(W, H) {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x000000);
+  s.fog = new THREE.Fog(0x000000, W*0.5, W*6);
+  const frames = 40, gap = W*0.15;
+  for (let i=0;i<frames;i++) {
+    const hue = (i/frames*0.8 + 0.45) % 1;
+    const pts = [-W/2,-H/2,0, W/2,-H/2,0, W/2,-H/2,0, W/2,H/2,0, W/2,H/2,0, -W/2,H/2,0, -W/2,H/2,0, -W/2,-H/2,0];
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
+    const f = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:new THREE.Color().setHSL(hue,.8,.6) }));
+    f.position.z = -i*gap; s.add(f);
+  }
+  // corner rails
+  for (const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x*W/2,y*H/2,0, x*W/2,y*H/2,-frames*gap],3));
+    s.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color:0x335566 })));
+  }
+  s.add(new THREE.AmbientLight(0xffffff, .5));
+  const l = new THREE.PointLight(0xffffff, 3, 0, 0); l.position.set(0, H*.3, 40); s.add(l);
+  const cubes = [];
+  for (let i=0;i<14;i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(W*.05,W*.05,W*.05), new THREE.MeshStandardMaterial({ color:new THREE.Color().setHSL(i/14,.7,.55), roughness:.4 }));
+    s.add(m); cubes.push(m);
+  }
+  const span = frames*gap;
+  animators.push(t => cubes.forEach((m,i) => {
+    const z = ((t*W*.25 + i*span/cubes.length) % span);
+    m.position.set(Math.sin(i*2.1)*W*.3, Math.cos(i*1.7)*H*.3, -span + z + W*.1);
+    m.rotation.set(t+i, t*.7+i, 0);
+  }));
+  return s;
+}
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function shadowSun(s, color, intensity, pos, target, R) {
+  const sun = new THREE.DirectionalLight(color, intensity);
+  sun.position.copy(pos); sun.target.position.copy(target); s.add(sun, sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
+  const sc = sun.shadow.camera; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = R*6;
+  return sun;
+}
+
+// ---- Aquarium: fish at many depths, swaying weed, rising bubbles ----
+function buildAquarium(W, H) {
+  const s = new THREE.Scene(), rnd = seeded(11), D = W*0.9;
+  s.background = new THREE.Color(0x041a2c);
+  s.fog = new THREE.Fog(0x0a3550, D*0.8, D*2.5);
+  const backTex = canvasTex(4, 256, (g,w,h) => { const gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#3aa6d0'); gr.addColorStop(1,'#06263d'); g.fillStyle = gr; g.fillRect(0,0,w,h); });
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map:backTex, fog:false }));
+  back.position.z = -D; s.add(back);
+  const glass = new THREE.MeshStandardMaterial({ color:0x0d4766, roughness:.3 });
+  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(D, H), glass); sideL.rotation.y = Math.PI/2; sideL.position.set(-W/2, 0, -D/2);
+  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(D, H), glass); sideR.rotation.y = -Math.PI/2; sideR.position.set(W/2, 0, -D/2);
+  s.add(sideL, sideR);
+  const surf = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ color:0x8fdcff, transparent:true, opacity:.3, side:THREE.DoubleSide }));
+  surf.rotation.x = Math.PI/2; surf.position.set(0, H/2, -D/2); s.add(surf);
+  const fg = new THREE.PlaneGeometry(W, D, 48, 48), pa = fg.attributes.position;
+  for (let i = 0; i < pa.count; i++) pa.setZ(i, Math.sin(pa.getX(i)*.35)*.5 + Math.cos(pa.getY(i)*.22)*.7 + rnd()*.25);
+  fg.computeVertexNormals();
+  const floor = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color:0xd9c48f, roughness:1 }));
+  floor.rotation.x = -Math.PI/2; floor.position.set(0, -H/2, -D/2); floor.receiveShadow = true; s.add(floor);
+
+  s.add(new THREE.HemisphereLight(0x9fe3ff, 0x1a2a3a, 1.1));
+  shadowSun(s, 0xffffff, 1.8, new THREE.Vector3(W*.2, H*2, -D*.2), new THREE.Vector3(0, -H/2, -D/2), Math.max(W, D));
+
+  for (let i = 0; i < 7; i++) {
+    const r = W*(.03 + rnd()*.045);
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), new THREE.MeshStandardMaterial({ color:new THREE.Color().setHSL(.08, .12, .3 + rnd()*.2), flatShading:true }));
+    m.scale.y = .6; m.position.set((rnd()-.5)*W*.85, -H/2 + r*.25, -D*(.2 + rnd()*.75)); m.rotation.y = rnd()*6;
+    m.castShadow = m.receiveShadow = true; s.add(m);
+  }
+  const weedMats = [0x2f9e44, 0x37b24d, 0x5c940d].map(c => new THREE.MeshStandardMaterial({ color:c, roughness:.8 }));
+  for (let i = 0; i < 11; i++) {
+    const segs = 7, segLen = H*(.06 + rnd()*.05), base = new THREE.Group(), joints = [], mat = weedMats[i % 3];
+    base.position.set((rnd()-.5)*W*.9, -H/2, -D*(.12 + rnd()*.83));
+    let parent = base;
+    for (let j = 0; j < segs; j++) {
+      const seg = new THREE.Group(); seg.position.y = j ? segLen : 0; parent.add(seg);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(W*.004, W*.007, segLen, 6), mat);
+      m.position.y = segLen/2; m.castShadow = true; seg.add(m); joints.push(seg); parent = seg;
+    }
+    s.add(base);
+    const ph = rnd()*6;
+    animators.push(t => joints.forEach((jt, j) => { jt.rotation.z = Math.sin(t*1.1 + ph + j*.5)*.13; jt.rotation.x = Math.cos(t*.8 + ph + j*.4)*.08; }));
+  }
+  const fishColors = [0xff7b1c, 0xffd43b, 0x4dabf7, 0xf06595, 0x69db7c, 0xffffff];
+  const eyeMat = new THREE.MeshBasicMaterial({ color:0x000000 });
+  for (let i = 0; i < 10; i++) {
+    const sz = W*(.016 + rnd()*.02), mat = new THREE.MeshStandardMaterial({ color:fishColors[i % fishColors.length], roughness:.35 });
+    const fish = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(sz, 20, 12), mat); body.scale.set(.5, .85, 1.4); body.castShadow = true; fish.add(body);
+    const tailPivot = new THREE.Group(); tailPivot.position.z = -sz*1.2; fish.add(tailPivot);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(sz*.75, sz*1.1, 4), mat);
+    tail.rotation.x = Math.PI/2; tail.scale.set(.25, 1, 1); tail.position.z = -sz*.5; tail.castShadow = true; tailPivot.add(tail);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(sz*.35, sz*.8, 4), mat); fin.scale.set(.2, 1, 1); fin.position.set(0, sz*.8, -sz*.2); fish.add(fin);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(sz*.12, 8, 6), eyeMat); e.position.set(sx*sz*.42, sz*.22, sz*.85); fish.add(e); }
+    s.add(fish);
+    const cx = (rnd()-.5)*W*.35, cy = (rnd()-.5)*H*.55, cz = -D*(.3 + rnd()*.4), rx = W*(.12 + rnd()*.15), rz = D*(.1 + rnd()*.15);
+    const sp = (.25 + rnd()*.3) * (rnd() < .5 ? -1 : 1), ph = rnd()*6.28;
+    const at = (t, v) => v.set(cx + rx*Math.cos(sp*t + ph), cy + Math.sin(t*.5 + ph)*H*.05, cz + rz*Math.sin(sp*t + ph));
+    const p = new THREE.Vector3(), q = new THREE.Vector3();
+    animators.push(t => { at(t, p); at(t + .05, q); fish.position.copy(p); fish.lookAt(q); tailPivot.rotation.y = Math.sin(t*9 + ph)*.45; });
+  }
+  const bubMat = new THREE.MeshStandardMaterial({ color:0xe6f8ff, transparent:true, opacity:.55, roughness:.05 });
+  for (const [bx, bz] of [[W*.3, -D*.6], [-W*.28, -D*.35]]) {
+    const bubbles = [];
+    for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(W*(.003 + rnd()*.006), 10, 8), bubMat); s.add(m); bubbles.push({ m, off:rnd(), dx:(rnd()-.5)*2, dz:(rnd()-.5)*2 }); }
+    animators.push(t => bubbles.forEach(b => { const p = (t*.14 + b.off) % 1; b.m.position.set(bx + b.dx*W*.012 + Math.sin(t*3 + b.off*20)*W*.006, -H/2 + p*H, bz + b.dz*W*.012); }));
+  }
+  return s;
+}
+
+// ---- Paper diorama: layered paper-cut mountains at sunset ----
+function buildDiorama(W, H) {
+  const s = new THREE.Scene(), rnd = seeded(5), D = W*1.6;
+  s.background = new THREE.Color(0x1d1446);
+  const sky = canvasTex(4, 512, (g,w,h) => {
+    const gr = g.createLinearGradient(0,0,0,h);
+    [[0,'#1d1446'],[.38,'#5b2a7a'],[.47,'#d9577a'],[.53,'#ffb15e'],[.6,'#ffe2a3'],[1,'#ffe2a3']].forEach(([o,c]) => gr.addColorStop(o,c));
+    g.fillStyle = gr; g.fillRect(0,0,w,h);
+  });
+  const skyM = new THREE.Mesh(new THREE.PlaneGeometry(W*7, H*7), new THREE.MeshBasicMaterial({ map:sky }));
+  skyM.position.set(0, -H*.2, -D - 1); s.add(skyM);
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(W*.13, 64), new THREE.MeshBasicMaterial({ color:0xfff3c4 }));
+  sun.position.set(W*.18, -H*.02, -D); s.add(sun);
+
+  s.add(new THREE.AmbientLight(0xffe0d0, 1.4));
+  shadowSun(s, 0xfff0e0, 1.3, new THREE.Vector3(-W*.6, H*1.2, 120), new THREE.Vector3(0, 0, -D/2), W*2.5);
+
+  const back = new THREE.Color('#f4a3a6'), front = new THREE.Color('#241238');
+  const layers = 6;
+  for (let i = 0; i < layers; i++) {
+    const z = -D*(0.9 - i*0.16), lw = W*3 + Math.abs(z)*2.2, base = -H*(.0 + i*.075), amp = H*(.2 - i*.022);
+    const p1 = rnd()*6, p2 = rnd()*6, p3 = rnd()*6, sharp = i < 3;
+    const ridge = x => { const u = x/W; let v = .5*Math.sin(u*2.1 + p1) + .3*Math.sin(u*4.7 + p2) + .2*Math.sin(u*9.3 + p3); if (sharp) v = 1 - Math.abs(v)*1.6; return base + amp*v; };
+    const sh = new THREE.Shape(); sh.moveTo(-lw/2, -H*3);
+    for (let j = 0; j <= 160; j++) { const x = -lw/2 + lw*j/160; sh.lineTo(x, ridge(x)); }
+    sh.lineTo(lw/2, -H*3);
+    const mat = new THREE.MeshStandardMaterial({ color:back.clone().lerp(front, i/(layers-1)), roughness:1 });
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat);
+    m.position.z = z; m.castShadow = m.receiveShadow = true; s.add(m);
+    if (i >= 3) {  // pine trees on the nearer ridges
+      for (let k = 0; k < 26; k++) {
+        const x = (rnd()-.5)*W*1.6, th = H*(.05 + rnd()*.05) * (1 + (i-3)*.3);
+        const tr = new THREE.Shape(); tr.moveTo(-th*.28, 0); tr.lineTo(0, th); tr.lineTo(th*.28, 0); tr.lineTo(-th*.28, 0);
+        const tm = new THREE.Mesh(new THREE.ShapeGeometry(tr), mat); tm.position.set(x, ridge(x) - th*.15, .05); tm.castShadow = true; m.add(tm);
+      }
+    }
+  }
+  // foreground grass that sits just in front of the glass
+  const gs = new THREE.Shape(), gw = W*1.6; gs.moveTo(-gw/2, -H);
+  for (let j = 0; j <= 140; j++) { const x = -gw/2 + gw*j/140; gs.lineTo(x, -H/2 + (j % 2 ? H*(.03 + rnd()*.07) : rnd()*H*.02)); }
+  gs.lineTo(gw/2, -H);
+  const grass = new THREE.Mesh(new THREE.ShapeGeometry(gs), new THREE.MeshStandardMaterial({ color:0x140a22, roughness:1 }));
+  grass.position.z = W*.04; s.add(grass);
+  const birdMat = new THREE.LineBasicMaterial({ color:0x2a1640 });
+  for (let i = 0; i < 6; i++) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1,.4,0, 0,0,0, 0,0,0, 1,.4,0], 3));
+    const b = new THREE.LineSegments(g, birdMat), sc = W*(.008 + rnd()*.008); b.scale.set(sc, sc, sc);
+    const z = -D*(.3 + rnd()*.4), y = H*(.12 + rnd()*.2), off = rnd()*W*3, ph = rnd()*6, span = W*3;
+    s.add(b);
+    animators.push(t => { b.position.set(((t*W*.05 + off) % span) - span/2, y + Math.sin(t*.7 + ph)*H*.02, z); b.scale.y = sc*Math.sin(t*7 + ph); });
+  }
+  return s;
+}
+
+// ---- Pop-out: things orbiting in front of the glass ----
+function buildPopout(W, H) {
+  const s = new THREE.Scene(), D = W*.35;
+  s.background = new THREE.Color(0x0a0a12);
+  const gc = 0x4b3fb0, step = W/14;
+  const back = wall(W, H, step, gc); back.position.z = -D; s.add(back);
+  const floor = wall(W, D, step, gc); floor.rotation.x = -Math.PI/2; floor.position.set(0, -H/2, -D/2); s.add(floor);
+  const ceil = wall(W, D, step, gc); ceil.rotation.x = Math.PI/2; ceil.position.set(0, H/2, -D/2); s.add(ceil);
+  const left = wall(D, H, step, gc); left.rotation.y = Math.PI/2; left.position.set(-W/2, 0, -D/2); s.add(left);
+  const right = wall(D, H, step, gc); right.rotation.y = -Math.PI/2; right.position.set(W/2, 0, -D/2); s.add(right);
+  s.add(new THREE.HemisphereLight(0xc8c0ff, 0x101018, .7));
+  shadowSun(s, 0xffffff, 2.4, new THREE.Vector3(W*.15, H*.5, 120), new THREE.Vector3(0, 0, -D), Math.max(W, H));
+
+  const cz = W*.1;
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(W*.07, 0), new THREE.MeshStandardMaterial({ color:0x9b8cff, metalness:.3, roughness:.15, flatShading:true, emissive:0x2a1f6b }));
+  crystal.position.set(0, 0, cz); crystal.castShadow = true; s.add(crystal);
+  const r = W*.028, geos = [new THREE.BoxGeometry(r*1.5, r*1.5, r*1.5), new THREE.SphereGeometry(r, 24, 16), new THREE.TorusGeometry(r, r*.38, 12, 32), new THREE.ConeGeometry(r, r*2, 24), new THREE.IcosahedronGeometry(r, 0), new THREE.TetrahedronGeometry(r*1.2, 0), new THREE.CylinderGeometry(r*.8, r*.8, r*1.6, 24), new THREE.DodecahedronGeometry(r, 0)];
+  const cols = [0xff5d73, 0xffc145, 0x4fd1c5, 0x7aa2ff, 0xb17aff, 0x5be37d, 0xff8a3d, 0xffffff];
+  const orb = geos.map((g, i) => { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color:cols[i], roughness:.3, metalness:.15, flatShading:i > 3 })); m.castShadow = true; s.add(m); return m; });
+  const R = Math.min(W*.2, H*.42);
+  animators.push(t => {
+    crystal.rotation.y = t*.6; crystal.rotation.x = Math.sin(t*.4)*.3;
+    orb.forEach((m, i) => {
+      const a = t*.5 + i*Math.PI*2/orb.length;
+      m.position.set(R*Math.cos(a), R*.55*Math.sin(a) + Math.sin(t + i)*H*.03, cz + R*.9*Math.sin(a));
+      m.rotation.set(t*.8 + i, t*1.1 + i, 0);
+    });
+  });
+  return s;
+}
+
+// ---- Gallery: a long museum hallway ----
+function abstractArt(rnd) {
+  return canvasTex(256, 192, (g, w, h) => {
+    g.fillStyle = `hsl(${rnd()*360},40%,${20 + rnd()*60}%)`; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = `hsla(${rnd()*360},${50 + rnd()*40}%,${30 + rnd()*50}%,.85)`;
+      if (rnd() < .5) { g.beginPath(); g.arc(rnd()*w, rnd()*h, 10 + rnd()*60, 0, 7); g.fill(); }
+      else g.fillRect(rnd()*w, rnd()*h, 20 + rnd()*120, 10 + rnd()*90);
+    }
+  });
+}
+function buildGallery(W, H) {
+  const s = new THREE.Scene(), rnd = seeded(21), D = W*5;
+  s.background = new THREE.Color(0x15110d);
+  s.fog = new THREE.Fog(0x15110d, W*1.5, D*1.15);
+  const tile = W/6, checker = canvasTex(256, 256, (g, w, h) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#2b2724' : '#e8e2d6'; g.fillRect(x*32, y*32, 32, 32); } });
+  checker.wrapS = checker.wrapT = THREE.RepeatWrapping; checker.repeat.set(W/(8*tile), D/(8*tile));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map:checker, roughness:.35 }));
+  floor.rotation.x = -Math.PI/2; floor.position.set(0, -H/2, -D/2); s.add(floor);
+  const wallMat = new THREE.MeshStandardMaterial({ color:0xe9e1d3, roughness:.9 });
+  const lw = new THREE.Mesh(new THREE.PlaneGeometry(D, H), wallMat); lw.rotation.y = Math.PI/2; lw.position.set(-W/2, 0, -D/2);
+  const rw = new THREE.Mesh(new THREE.PlaneGeometry(D, H), wallMat); rw.rotation.y = -Math.PI/2; rw.position.set(W/2, 0, -D/2);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color:0x3a352f })); ceil.rotation.x = Math.PI/2; ceil.position.set(0, H/2, -D/2);
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallMat); end.position.z = -D;
+  s.add(lw, rw, ceil, end);
+  s.add(new THREE.HemisphereLight(0xfff4e0, 0x403020, 1.2));
+  const key = new THREE.DirectionalLight(0xfff0dd, .8); key.position.set(W*.3, H, 50); key.target.position.set(0, 0, -D/2); s.add(key, key.target);
+  const stripMat = new THREE.MeshBasicMaterial({ color:0xfff6e6 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color:0xd6ccb8, roughness:.7 });
+  const frameMat = new THREE.MeshStandardMaterial({ color:0x8a6a2f, metalness:.5, roughness:.4 });
+  const bay = W*1.0;
+  for (let z = -bay*.5; z > -D; z -= bay) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(W*.15, bay*.6), stripMat); strip.rotation.x = Math.PI/2; strip.position.set(0, H/2 - .1, z); s.add(strip);
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(W*.06, H, W*.06), pillarMat); p.position.set(sx*(W/2 - W*.03), 0, z - bay*.5); s.add(p);
+      const pw = bay*.55, ph = H*.42;
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(pw*1.1, ph*1.12, 1), frameMat);
+      const art = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshStandardMaterial({ map:abstractArt(rnd), roughness:.8 }));
+      art.position.z = .55; fr.add(art);
+      fr.rotation.y = -sx*Math.PI/2; fr.position.set(sx*(W/2 - .5), H*.05, z); s.add(fr);
+    }
+  }
+  const big = new THREE.Mesh(new THREE.BoxGeometry(W*.6, H*.55, 1), frameMat);
+  const bigArt = new THREE.Mesh(new THREE.PlaneGeometry(W*.55, H*.5), new THREE.MeshStandardMaterial({ map:abstractArt(rnd) })); bigArt.position.z = .55; big.add(bigArt);
+  big.position.set(0, H*.05, -D + .6); s.add(big);
+  const gold = new THREE.MeshStandardMaterial({ color:0xd4a64a, metalness:.9, roughness:.25 });
+  const sculpts = [[new THREE.TorusKnotGeometry(W*.05, W*.015, 140, 16), -W*1.2], [new THREE.IcosahedronGeometry(W*.06, 0), -W*2.8]];
+  for (const [geo, z] of sculpts) {
+    const ph = H*.35, ped = new THREE.Mesh(new THREE.BoxGeometry(W*.12, ph, W*.12), pillarMat); ped.position.set(0, -H/2 + ph/2, z); s.add(ped);
+    const m = new THREE.Mesh(geo, gold); m.position.set(0, -H/2 + ph + W*.08, z); s.add(m);
+    animators.push(t => { m.rotation.y = t*.4; m.rotation.x = Math.sin(t*.3)*.3; });
+  }
+  return s;
+}
+
+// ---------- artwork scenes ----------
+// A flat picture split into depth layers (scenes/<name>/): c<j>.webp is the layer's colour with the
+// parts hidden by nearer layers painted in; d<j>.png holds its mask (G) and depth within its band (R).
+// Every point sits on the ray from the normal viewing position through its pixel, so the picture
+// looks exactly like the original from there and gains depth as you move.
+const ART_LAYERS = 8, ART_DEPTH = 0.9;   // depth of the farthest point, relative to the original picture's width
+const artCache = {};
+function artTextures(name) {
+  return artCache[name] ??= Array.from({ length:ART_LAYERS }, (_, j) => {
+    const load = (file, mip) => {
+      const t = new THREE.TextureLoader().load(`scenes/${name}/${file}`);
+      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;   // mirrored edges, fading to shadow, fill in what you see past the picture
+      if (mip) t.anisotropy = 8; else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
+      return t;
+    };
+    return { color:load(`c${j}.webp`, true), data:load(`d${j}.png`, false) };
+  });
+}
+const ART_VERT = `
+  uniform sampler2D data; uniform vec2 size; uniform float offY, eye, depth, layer, layers;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    float d = (layer + texture2D(data, uv).r) / layers;            // 1 = nearest, 0 = farthest
+    float dist = 1.0 / mix(1.0/(eye + depth), 1.0/(eye + 0.5), d); // from the normal viewing position
+    vec2 p = ((uv - 0.5) * size + vec2(0.0, offY)) * dist / eye;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, eye - dist, 1.0);
+  }`;
+const ART_FRAG = `
+  uniform sampler2D color, data; uniform vec2 fade; varying vec2 vUv;
+  void main() {
+    float a = texture2D(data, vUv).g;
+    if (a < 0.02) discard;
+    vec2 past = max(abs(vUv - 0.5) - 0.5, 0.0);
+    float shade = 1.0 - fade.y * smoothstep(0.0, fade.x, length(past));
+    gl_FragColor = vec4(texture2D(color, vUv).rgb * shade, a);
+  }`;
+// aspect: the widened picture; core: the original artwork in the middle of it.
+function buildArt(name, aspect, core) {
+  return (W, H) => {
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0x000000);
+    // Fill the screen with the widened picture, or show just the original artwork in a frame. If the
+    // window is wider still, the top edge (where the titles are) stays in view and the bottom is cropped.
+    const fit = settings.artFit, m = fit ? Math.min(W, H) * 0.015 : 0;
+    const h = fit ? Math.min(H - 2*m, (W - 2*m)/core) : Math.max(H, W/aspect), w = h*aspect, fw = h*core;
+    const offY = fit ? 0 : (H - h)/2;
+    const eye = settings.center?.z ?? settings.calib?.dist ?? 60;
+    const padX = 1.5, padY = 1.9, geo = new THREE.PlaneGeometry(1, 1, 560, 320), uv = geo.attributes.uv;
+    for (let i=0;i<uv.count;i++) uv.setXY(i, (uv.getX(i)-.5)*padX + .5, (uv.getY(i)-.5)*padY + .5);
+    artTextures(name).forEach((t, j) => {
+      const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+        vertexShader:ART_VERT, fragmentShader:ART_FRAG, transparent:true, side:THREE.DoubleSide,
+        uniforms:{ color:{value:t.color}, data:{value:t.data}, size:{value:new THREE.Vector2(w, h)},
+          offY:{value:offY}, fade:{value:fit ? new THREE.Vector2(0.025, 0.96) : new THREE.Vector2(0.2, 0.6)},
+          eye:{value:eye}, depth:{value:Math.min(h, H)*core*ART_DEPTH}, layer:{value:j}, layers:{value:ART_LAYERS} } }));
+      mesh.frustumCulled = false; mesh.renderOrder = j;     // far to near; each layer only depth-tests itself
+      mesh.onBeforeRender = r => r.clearDepth();
+      s.add(mesh);
+    });
+    if (!fit) return s;
+    // Frame flush with the glass: hides everything outside the picture.
+    const ring = (ow, oh, iw, ih, color, order) => {
+      const sh = new THREE.Shape([[-ow,-oh],[ow,-oh],[ow,oh],[-ow,oh]].map(([x,y]) => new THREE.Vector2(x/2, y/2)));
+      sh.holes.push(new THREE.Path([[-iw,-ih],[-iw,ih],[iw,ih],[iw,-ih]].map(([x,y]) => new THREE.Vector2(x/2, y/2))));
+      const f = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color, transparent:true, depthTest:false }));
+      f.renderOrder = order; s.add(f);
+    };
+    ring(W*1.1, H*1.1, fw, h, 0x050507, 100);
+    ring(fw + m*.5, h + m*.5, fw, h, 0xe8307f, 101);
+    return s;
+  };
+}
+
+const builders = { room:buildRoom, space:buildSpace, tunnel:buildTunnel, aquarium:buildAquarium, diorama:buildDiorama, popout:buildPopout, gallery:buildGallery,
+  museum:buildArt('museum', 2346/1122, 1402/1122), throne:buildArt('throne', 2392/1086, 1448/1086),
+  sovereign:buildArt('sovereign', 2960/1134, 2016/1134) };
+const SCENE_KEYS = Object.keys(builders);
+function rebuild() {
+  scene.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose(); m.dispose(); }); });
+  animators = [];
+  const { W, H } = windowDims();
+  scene = builders[settings.scene](W, H);
+}
+function setScene(name) { settings.scene = name; save(); rebuild(); updatePicker(); }
+
+// ---------- scene picker ----------
+const SCENE_NAMES = { room:'Target room', space:'Deep space', tunnel:'Tunnel', aquarium:'Aquarium', diorama:'Paper diorama', popout:'Pop-out', gallery:'Gallery', museum:'Space museum', throne:'Alien throne', sovereign:'Code Excalibur' };
+const thumb = k => `scenes/thumbs/${k}.webp`;
+const pickerOpen = () => !$('pickGrid').classList.contains('hidden');
+function togglePicker(open = !pickerOpen()) {
+  $('pickGrid').classList.toggle('hidden', !open);
+  $('pickBtn').setAttribute('aria-expanded', open);
+  wakeUI();
+}
+function updatePicker() {
+  $('pickThumb').src = thumb(settings.scene); $('pickName').textContent = SCENE_NAMES[settings.scene];
+  for (const b of $('pickGrid').children) b.setAttribute('aria-pressed', b.dataset.scene === settings.scene);
+}
+SCENE_KEYS.forEach((k, i) => {
+  const b = document.createElement('button');
+  b.dataset.scene = k;
+  b.innerHTML = `<img src="${thumb(k)}" alt=""><span>${SCENE_NAMES[k]}${i < 10 ? `<kbd>${(i+1) % 10}</kbd>` : ''}</span>`;
+  b.onclick = () => { setScene(k); togglePicker(false); };
+  $('pickGrid').append(b);
+});
+$('pickBtn').onclick = () => togglePicker();
+addEventListener('pointerdown', e => { if (pickerOpen() && !$('picker').contains(e.target)) togglePicker(false); });
+updatePicker();
+
+function resize() { renderer.setSize(innerWidth, innerHeight, false); rebuild(); }
+addEventListener('resize', resize);
+
+// ---------- head tracking ----------
+class OneEuro {
+  constructor(minCutoff, beta) { this.minCutoff=minCutoff; this.beta=beta; this.x=null; this.dx=0; this.t=null; }
+  static a(cutoff, dt) { const tau = 1/(2*Math.PI*cutoff); return 1/(1+tau/dt); }
+  filter(x, t) {
+    if (this.x === null) { this.x = x; this.t = t; return x; }
+    const dt = Math.max((t - this.t)/1000, 1e-3); this.t = t;
+    const dx = (x - this.x)/dt;
+    this.dx += OneEuro.a(1, dt) * (dx - this.dx);
+    const cutoff = this.minCutoff + this.beta*Math.abs(this.dx);
+    this.x += OneEuro.a(cutoff, dt) * (x - this.x);
+    return this.x;
+  }
+}
+let filters;
+function updateFilters() {
+  const mc = 6 - settings.smoothing*5.6; // 6 Hz (snappy) .. 0.4 Hz (very smooth)
+  filters = [new OneEuro(mc, .05), new OneEuro(mc, .05), new OneEuro(mc*.6, .03)];
+}
+updateFilters();
+
+const head = new THREE.Vector3(0, 0, 60);   // filtered eye position (cm, relative to screen centre)
+let mode = null, landmarker = null, lastVideoTime = -1, faceFound = false;
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+
+// A calibration's distance scale (k) is relative to frame width, so it depends on the frame's
+// aspect ratio. Webcams crop the sides for narrower modes, so rescale k when the aspect changes.
+// Calibrations saved before the aspect was recorded were made at 640×480.
+function adaptCalib(aspect) {
+  const c = settings.calib;
+  if (!c || !(aspect > 0) || !isFinite(aspect)) return;
+  const from = c.aspect ?? 4/3;
+  if (c.aspect === aspect) return;
+  settings.calib = { ...c, k: c.k * from / aspect, aspect };
+  save(); bindUI();
+}
+
+async function startWebcam() {
+  $('err').textContent = '';
+  $('startCam').disabled = true; $('startCam').textContent = 'Loading face tracker…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:1280}, height:{ideal:720}, facingMode:'user' }, audio:false });
+    video.srcObject = stream; await video.play();
+    adaptCalib(video.videoWidth / video.videoHeight);
+    const fileset = await FilesetResolver.forVisionTasks(MP_WASM);
+    const opts = d => ({ baseOptions:{ modelAssetPath:MP_MODEL, delegate:d }, runningMode:'VIDEO', numFaces:1 });
+    try { landmarker = await FaceLandmarker.createFromOptions(fileset, opts('GPU')); }
+    catch { landmarker = await FaceLandmarker.createFromOptions(fileset, opts('CPU')); }
+    mode = 'webcam'; begin();
+  } catch (e) {
+    console.error(e);
+    $('err').textContent = 'Could not start webcam: ' + (e.message || e.name || e) + '. Try the mouse mode, or serve the page from localhost.';
+    $('startCam').disabled = false; $('startCam').textContent = 'Start with webcam';
+  }
+}
+
+function trackFace(now) {
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const res = landmarker.detectForVideo(video, now);
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (overlay.width !== vw) { overlay.width = vw; overlay.height = vh; }
+  octx.clearRect(0,0,vw,vh);
+  const lm = res.faceLandmarks?.[0];
+  faceFound = !!lm;
+  if (!lm) return;
+
+  // Iris centres if present (478-point model), else outer eye corners.
+  const [a, b] = lm.length >= 478 ? [lm[468], lm[473]] : [lm[33], lm[263]];
+  const ax=a.x*vw, ay=a.y*vh, bx=b.x*vw, by=b.y*vh;
+  const ipdPx = Math.hypot(ax-bx, ay-by);
+  // Resolution-independent measurement: eye midpoint offset in units of eye spacing,
+  // and eye spacing as a fraction of frame width (shrinks as you move back).
+  raw = { u: ((ax+bx)/2 - vw/2) / ipdPx, v: ((ay+by)/2 - vh/2) / ipdPx, ipdN: ipdPx / vw };
+  if (cal.capturing) cal.samples.push(raw);
+  recent.push(raw); if (recent.length > 15) recent.shift();
+  const p = headFromRaw(raw), g = settings.gain, c0 = settings.center || { x:0, y:0 };
+  p.x -= c0.x; p.y -= c0.y;
+  // Soften distance changes around a reference distance (recentered, calibrated, or 60 cm).
+  const zRef = settings.center?.z ?? settings.calib?.dist ?? 60;
+  p.z = zRef + (p.z - zRef) * settings.depthGain;
+  head.set(filters[0].filter(p.x*g, now), filters[1].filter(p.y*g, now), filters[2].filter(p.z, now));
+
+  octx.fillStyle = '#4fd1c5';
+  for (const p of [a,b]) { octx.beginPath(); octx.arc(p.x*vw, p.y*vh, 4, 0, 7); octx.fill(); }
+}
+
+let raw = null;
+const physScreen = () => { const W = settings.screenWidthCm; return { W, H: W * screen.height / screen.width }; };
+
+// Pinhole model: x = -u·IPD, z = IPD·f/ipdPx. Calibration fits these directly instead.
+function headFromRaw(r) {
+  const c = settings.calib;
+  if (c) return { x: c.ax*r.u + c.bx, y: c.ay*r.v + c.by, z: c.k / r.ipdN };
+  const fN = 0.5 / Math.tan(settings.camFovDeg*Math.PI/360);  // focal length / frame width
+  // Webcam sits just past the top or bottom edge of the screen.
+  const camY = (physScreen().H/2 + settings.camOffsetCm) * (settings.camPos === 'top' ? 1 : -1);
+  return { x: -r.u*IPD_CM, y: camY - r.v*IPD_CM, z: IPD_CM*fN / r.ipdN };
+}
+
+// ---------- calibration ----------
+const CAL_STEPS = [
+  { id:'center', title:'Centre', dot:[.5,.5], low:true, target:()=>({x:0,y:0}),
+    text:'Sit centred in front of the screen at your normal viewing distance, with your eyes level with the dot. Measure the distance from your eyes to the screen (a tape measure is best) and enter it below.' },
+  { id:'left', title:'Left edge', dot:[0,.5], edge:'left', target:S=>({x:-S.W/2,y:0}),
+    text:'Keep the same distance and keep your face square to the screen. Slide your head left until your nose is lined up with the <b>left edge of the screen</b>. Keep your eyes level with the dot.' },
+  { id:'right', title:'Right edge', dot:[1,.5], edge:'right', target:S=>({x:S.W/2,y:0}),
+    text:'Same distance, face square to the screen. Slide your head right until your nose is lined up with the <b>right edge of the screen</b>.' },
+  { id:'top', title:'Top edge', dot:[.5,0], edge:'top', skippable:true, target:S=>({x:0,y:S.H/2}),
+    text:'Back to centre left-to-right, same distance. Raise your head until your eyes are level with the <b>top edge of the screen</b>.' },
+  { id:'bottom', title:'Bottom edge', dot:[.5,1], edge:'bottom', skippable:true, target:S=>({x:0,y:-S.H/2}),
+    text:'Centred, same distance. Lower your head until your eyes are level with the <b>bottom edge of the screen</b>. (Skip if you can\'t get that low comfortably.)' },
+];
+const cal = { open:false, step:0, results:[], capturing:false, samples:[], fit:null };
+
+function openCalib() {
+  if (mode !== 'webcam') { alert('Calibration needs the webcam. Reload and choose "Start with webcam".'); return; }
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+  Object.assign(cal, { open:true, step:0, results:[], capturing:false, fit:null });
+  // Prefill with the last distance used (default 60 cm ≈ 24 in), in the current unit.
+  $('calibDist').value = Math.round((cal.dist || 60) / unitK());
+  $('calibDistUnit').textContent = unitName();
+  $('calib').classList.remove('hidden'); $('hud').classList.add('hidden');
+  showStep();
+}
+function closeCalib() {
+  cal.open = false; cal.capturing = false;
+  $('calib').classList.add('hidden');
+  if (!uiHidden) { $('hud').classList.remove('hidden'); wakeUI(); }
+}
+
+function showStep() {
+  const s = CAL_STEPS[cal.step];
+  $('calibErr').textContent = ''; $('calibProg').style.width = '0';
+  $('calib').classList.remove('preview');
+  $('calibBody').innerHTML = '';
+  $('calibStep').textContent = `Step ${cal.step+1} of ${CAL_STEPS.length}`;
+  $('calibTitle').textContent = s.title;
+  $('calibText').innerHTML = s.text + ' Look at the dot, hold still and press <kbd>Space</kbd>.';
+  $('calibDistWrap').classList.toggle('hidden', s.id !== 'center');
+  $('calibCard').classList.toggle('low', !!s.low);
+  $('calibBack').classList.toggle('hidden', cal.step === 0);
+  // Top and bottom are optional, but at least one is needed to fit the vertical axis.
+  const otherSkipped = s.id === 'bottom' && !cal.results.some(r => r.id === 'top');
+  $('calibSkip').classList.toggle('hidden', !s.skippable || otherSkipped);
+  $('calibGo').textContent = 'Capture (Space)'; $('calibGo').disabled = false;
+  const dot = $('calibDot'), inset = 18;
+  dot.classList.remove('hidden');
+  dot.style.left = `clamp(${inset}px, ${s.dot[0]*100}%, calc(100% - ${inset}px))`;
+  dot.style.top  = `clamp(${inset}px, ${s.dot[1]*100}%, calc(100% - ${inset}px))`;
+  const e = $('calibEdge').style;
+  $('calibEdge').classList.toggle('hidden', !s.edge);
+  Object.assign(e, { left:'', right:'', top:'', bottom:'', width:'', height:'' });
+  if (s.edge === 'left' || s.edge === 'right') Object.assign(e, { [s.edge]:'0', top:'0', width:'4px', height:'100%' });
+  if (s.edge === 'top' || s.edge === 'bottom') Object.assign(e, { [s.edge]:'0', left:'0', height:'4px', width:'100%' });
+}
+
+function capture() {
+  if (cal.capturing || cal.fit) return;
+  const s = CAL_STEPS[cal.step];
+  if (s.id === 'center') {
+    const d = +$('calibDist').value * unitK();
+    if (!(d >= 25 && d <= 250)) { $('calibErr').textContent = `Enter your eye-to-screen distance (${len(25,0)} to ${len(250,0)}).`; return; }
+    cal.dist = d;
+  }
+  cal.capturing = true; cal.samples = []; $('calibErr').textContent = '';
+  $('calibGo').disabled = true;
+  const t0 = performance.now(), DUR = 1200;
+  const tick = () => {
+    if (!cal.capturing) return;
+    const p = Math.min(1, (performance.now()-t0)/DUR);
+    $('calibProg').style.width = (p*100) + '%';
+    if (p < 1) return requestAnimationFrame(tick);
+    cal.capturing = false; $('calibGo').disabled = false;
+    if (cal.samples.length < 8) { $('calibErr').textContent = 'Couldn\'t see your face steadily. Check the lighting and try again.'; $('calibProg').style.width = '0'; return; }
+    // Median is robust to the odd bad frame.
+    const med = k => { const a = cal.samples.map(r => r[k]).sort((x,y)=>x-y); return a[a.length>>1]; };
+    cal.results = cal.results.filter(r => r.id !== s.id);
+    cal.results.push({ id:s.id, u:med('u'), v:med('v'), ipdN:med('ipdN'), ...s.target(physScreen()) });
+    nextStep();
+  };
+  requestAnimationFrame(tick);
+}
+function nextStep() { if (++cal.step < CAL_STEPS.length) showStep(); else finishCalib(); }
+function skipStep() { cal.results = cal.results.filter(r => r.id !== CAL_STEPS[cal.step].id); nextStep(); }
+function backStep() {
+  if (cal.fit) { cal.fit = null; cal.step = CAL_STEPS.length - 1; }
+  else if (cal.step > 0) cal.step--;
+  showStep();
+}
+
+function linFit(pts) {   // least squares target = a·input + b
+  const n = pts.length, mi = pts.reduce((s,p)=>s+p[0],0)/n, mt = pts.reduce((s,p)=>s+p[1],0)/n;
+  let sii = 0, sit = 0;
+  for (const [i,t] of pts) { sii += (i-mi)**2; sit += (i-mi)*(t-mt); }
+  const a = sit/sii; return { a, b: mt - a*mi };
+}
+
+function finishCalib() {
+  const R = cal.results;
+  const fx = linFit(R.map(r => [r.u, r.x])), fy = linFit(R.map(r => [r.v, r.y]));
+  const k = cal.dist * R.reduce((s,r)=>s+r.ipdN,0) / R.length;
+  // In the pinhole model both slopes equal (minus) your eye spacing: a good sanity check.
+  const ipd = (Math.abs(fx.a) + Math.abs(fy.a)) / 2;
+  const fovDeg = 2*Math.atan(0.5 / (k/ipd)) * 180/Math.PI;
+  const camTop = fy.b > 0, camYOff = Math.abs(fy.b) - physScreen().H/2;
+  cal.camPos = camTop ? 'top' : 'bottom';
+  cal.fit = { ax:fx.a, bx:fx.b, ay:fy.a, by:fy.b, k, ipd, dist:cal.dist, aspect:video.videoWidth/video.videoHeight };
+
+  const warn = [];
+  if (!isFinite(ipd) || ipd < 4.5 || ipd > 8.5) warn.push(`Eye spacing came out at ${len(ipd)} (people are usually ${len(5.5)}–${len(7.5)}). Check the screen width setting (${len(settings.screenWidthCm)}) or redo the edge steps.`);
+  if (Math.abs(fx.a) / Math.abs(fy.a) > 1.35 || Math.abs(fy.a) / Math.abs(fx.a) > 1.35) warn.push('Horizontal and vertical scale disagree a lot. One of the edge steps may have been off.');
+  if (fovDeg < 35 || fovDeg > 120) warn.push(`Implied webcam field of view is ${fovDeg.toFixed(0)}°, which is unusual. Double-check the distance you entered.`);
+
+  $('calibStep').textContent = 'Results';
+  $('calibTitle').textContent = warn.length ? 'Calibration looks a bit off' : 'Calibration looks good';
+  $('calibText').innerHTML = 'It\'s already applied to the scene behind this card, so move your head around and try it. The back wall should stay put as if it were really behind the glass. Save to keep it.';
+  $('calib').classList.add('preview');
+  $('calibBody').innerHTML = `<table>
+    <tr><td>Your eye spacing</td><td>${len(ipd, 2)}</td></tr>
+    <tr><td>Webcam field of view</td><td>${fovDeg.toFixed(0)}°</td></tr>
+    <tr><td>Webcam position (from screen centre)</td><td>x ${(fx.b/unitK()).toFixed(1)}, y ${len(fy.b)}</td></tr>
+    <tr><td>Webcam ${camTop ? 'above top' : 'below bottom'} edge</td><td>${len(camYOff)}</td></tr>
+    <tr><td>Points used</td><td>${R.length} of ${CAL_STEPS.length}</td></tr></table>` +
+    warn.map(w => `<p style="color:#ffc145">⚠ ${w}</p>`).join('');
+  ['calibDistWrap','calibSkip','calibDot','calibEdge'].forEach(id => $(id).classList.add('hidden'));
+  $('calibBack').classList.remove('hidden');
+  $('calibCard').classList.add('low');
+  $('calibProg').style.width = '100%';
+  $('calibGo').textContent = 'Save'; $('calibGo').disabled = false;
+  // Preview: apply immediately so the person can try it before saving.
+  cal.prev = settings.calib; settings.calib = cal.fit;
+}
+function saveCalib() { settings.center = null; settings.calib = cal.fit; settings.camPos = cal.camPos; save(); updateFilters(); bindUI(); closeCalib(); }
+function cancelCalib() { if (cal.fit) settings.calib = cal.prev; closeCalib(); }
+
+// Recenter: wherever your head is right now becomes "straight in front of the screen centre".
+// Uses the median of the last ~0.5 s of raw tracking so a blink or jitter doesn't skew it.
+const recent = [];
+let flash = null;
+function recenter() {
+  if (mode !== 'webcam' || recent.length < 5) { flash = { text:'Recenter needs a tracked face', until:performance.now() + 2000 }; return; }
+  const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+  const pts = recent.map(headFromRaw);
+  settings.center = { x:med(pts.map(p => p.x)), y:med(pts.map(p => p.y)), z:med(pts.map(p => p.z)) };
+  save(); updateFilters();
+  flash = { text:'Recentered', until:performance.now() + 1500 };
+}
+$('recenterBtn').onclick = recenter;
+$('calibBtn').onclick = openCalib;
+$('calibClear').onclick = () => { settings.calib = null; save(); bindUI(); };
+$('calibGo').onclick = () => cal.fit ? saveCalib() : capture();
+$('calibSkip').onclick = skipStep;
+$('calibBack').onclick = () => { if (cal.fit) settings.calib = cal.prev; backStep(); };
+$('calibCancel').onclick = cancelCalib;
+
+// Mouse fallback: pointer position steers the virtual eye.
+let mouse = { x:0, y:0 };
+addEventListener('pointermove', e => { mouse.x = e.clientX/innerWidth - .5; mouse.y = e.clientY/innerHeight - .5; wakeUI(); });
+addEventListener('wheel', e => { if (mode==='mouse') mouseZ = Math.min(200, Math.max(20, mouseZ + e.deltaY*.05)); }, { passive:true });
+let mouseZ = 60;
+function trackMouse(now) {
+  const { W, H } = windowDims(), g = settings.gain;
+  head.set(filters[0].filter(mouse.x*W*1.2*g, now), filters[1].filter(-mouse.y*H*1.2*g, now), filters[2].filter(mouseZ, now));
+  faceFound = true;
+}
+
+// ---------- UI ----------
+let uiTimer, uiHidden = false;
+function wakeUI() {
+  if (uiHidden) return;
+  $('hud').classList.remove('faded'); $('pip').classList.remove('faded');
+  clearTimeout(uiTimer);
+  uiTimer = setTimeout(() => { if (!$('hud').matches(':hover') && !$('hud').querySelector('details').open && !pickerOpen()) { $('hud').classList.add('faded'); if (!settings.pinCam) $('pip').classList.add('faded'); placeLock(); } }, 3000);
+  placeLock();
+}
+function updatePip() {
+  const show = mode === 'webcam' && (settings.pinCam || (settings.showCam && !uiHidden));
+  $('pip').classList.toggle('hidden', !show);
+  if (settings.pinCam) $('pip').classList.remove('faded');
+  placeLock();
+}
+
+// Lock bubble: sits on the preview's top-right corner while the preview is showing,
+// and floats on its own in the bottom-right corner when it isn't.
+const LOCK_ICON = {
+  on:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>',
+};
+function placeLock() {
+  const pip = $('pip'), lock = $('lock');
+  const onPip = !pip.classList.contains('hidden') && !pip.classList.contains('faded');
+  lock.classList.toggle('hidden', mode !== 'webcam' || (uiHidden && !settings.pinCam));
+  lock.classList.toggle('onpip', onPip);
+  lock.classList.toggle('dim', !onPip && !settings.pinCam);
+  lock.classList.toggle('on', settings.pinCam);
+  lock.style.bottom = onPip ? Math.max(12, 12 + pip.offsetHeight - 38) + 'px' : '12px';
+  lock.innerHTML = settings.pinCam ? LOCK_ICON.on : LOCK_ICON.off;
+  lock.title = settings.pinCam ? 'Webcam preview locked on (click to unlock)' : 'Lock webcam preview on';
+  lock.setAttribute('aria-pressed', settings.pinCam);
+}
+$('lock').onclick = () => { settings.pinCam = !settings.pinCam; save(); updatePip(); wakeUI(); };
+video.addEventListener('loadedmetadata', () => placeLock());
+addEventListener('resize', () => placeLock());
+
+addEventListener('keydown', e => {
+  if (cal.open) {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('calibGo').click(); }
+    else if (e.key === 'Escape') cancelCalib();
+    return;
+  }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'g') { if (uiHidden) { uiHidden = false; $('hud').classList.remove('hidden'); updatePip(); } return togglePicker(); }
+  if (k === 'escape' && pickerOpen()) return togglePicker(false);
+  if (k === 'c') return openCalib();
+  if (k === 'r') return recenter();
+  if (k === 'h') { uiHidden = !uiHidden; $('hud').classList.toggle('hidden', uiHidden); updatePip(); if (!uiHidden) wakeUI(); }
+  else if (k === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (k === 's') { settings.stereo = !settings.stereo; $('stereo').checked = settings.stereo; save(); }
+  else if (/^\d$/.test(k) && SCENE_KEYS[(+k + 9) % 10]) setScene(SCENE_KEYS[(+k + 9) % 10]);   // 0 = tenth scene
+});
+
+function begin() {
+  $('intro').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  updatePip(); wakeUI();
+}
+$('startCam').onclick = startWebcam;
+$('startMouse').onclick = () => { mode = 'mouse'; begin(); };
+
+// ---------- loop ----------
+const clock = new THREE.Clock(), eyeTmp = new THREE.Vector3();
+let frames = 0, fpsT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (mode === 'webcam') trackFace(now); else if (mode === 'mouse') trackMouse(now);
+  const t = clock.getElapsedTime();
+  for (const a of animators) a(t);
+
+  const { W, H } = windowDims();
+  const cw = canvas.width, ch = canvas.height;
+  if (settings.stereo) {
+    // Half side-by-side: each eye squeezed into half the width; the 3D display stretches it back.
+    renderer.setScissorTest(true);
+    for (const side of [-1, 1]) {
+      const sign = settings.swapEyes ? -side : side;
+      eyeTmp.copy(head); eyeTmp.x += sign * IPD_CM/2;
+      setOffAxis(eyeTmp, W, H);
+      const x = side < 0 ? 0 : cw/2;
+      const pr = renderer.getPixelRatio();
+      renderer.setViewport(x/pr, 0, cw/2/pr, ch/pr); renderer.setScissor(x/pr, 0, cw/2/pr, ch/pr);
+      renderer.render(scene, camera);
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, cw/renderer.getPixelRatio(), ch/renderer.getPixelRatio());
+  } else {
+    setOffAxis(head, W, H);
+    renderer.render(scene, camera);
+  }
+
+  frames++;
+  if (now - fpsT > 500) {
+    $('fps').textContent = Math.round(frames*1000/(now-fpsT)) + ' fps';
+    frames = 0; fpsT = now;
+    $('headPos').textContent = [head.x, head.y, head.z].map((v,i) => 'xyz'[i] + ' ' + (v/unitK()).toFixed(1)).join('  ');
+    const dot = $('dot');
+    if (mode === 'mouse') { $('status').textContent = 'Mouse mode (scroll = distance)'; dot.className = 'dot on'; }
+    else if (flash && now < flash.until) { $('status').textContent = flash.text; dot.className = 'dot on'; }
+    else { $('status').textContent = faceFound ? 'Tracking face' : 'Looking for face…'; dot.className = 'dot ' + (faceFound ? 'on' : 'off'); }
+  }
+}
+
+bindUI();
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
