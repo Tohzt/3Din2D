@@ -100,7 +100,7 @@
   html.mobile #hud .btnrow button { min-height:40px; }
   html.mobile #pickGrid { position:fixed; inset:max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left)); width:auto; max-height:calc(100dvh - 16px); touch-action:pan-y; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); }
   html.mobile #pip { width:84px; } html.mobile #lock { display:none !important; }
-  #turn { position:fixed; left:12px; bottom:max(18px, env(safe-area-inset-bottom)); z-index:4; width:max-content; max-width:calc(100vw - 124px); animation:turnout .6s 6s forwards; padding:8px 14px; font-size:13px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:10px; pointer-events:none; }
+  #turn { position:fixed; left:12px; bottom:max(18px, env(safe-area-inset-bottom)); z-index:4; width:max-content; max-width:calc(100vw - 124px); animation:turnout .6s 9s forwards; padding:8px 14px; font-size:13px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:10px; pointer-events:none; }
   @keyframes turnout { to { opacity:0; } }
   #lost { position:fixed; inset:0; z-index:30; display:grid; place-content:center; justify-items:center; gap:14px; padding:24px; text-align:center; background:var(--bg); }
 </style>
@@ -186,7 +186,7 @@
 <div id="pip" class="hidden"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
 <button id="lock" class="hidden" aria-pressed="false"></button>
 
-<div id="turn" class="hidden">Turn your phone sideways to see the whole picture</div>
+<div id="turn" class="hidden">Turn your phone sideways to see the whole picture<br><small>Not turning? Check that rotation lock is off</small></div>
 <div id="lost" class="hidden"><div>The phone stopped the 3D view, probably because it ran low on graphics memory.<br>Closing other tabs or apps can help.</div><button class="primary" onclick="location.reload()">Reload</button></div>
 
 <script type="module">
