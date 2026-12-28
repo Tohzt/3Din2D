@@ -1,3 +1,6 @@
 # source art, not used by the viewer
 /C4A/
 /scenes/wide/
+
+# local scene-pipeline and test scripts (models not kept; see tools/README.txt)
+/tools/
